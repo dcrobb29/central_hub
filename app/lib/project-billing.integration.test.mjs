@@ -81,6 +81,74 @@ test("snapshots include ungrouped work, sum to contract, and survive estimate ch
   await f.transaction.request().input("revisionId",sql.Int,f.ids.revisionId).query("UPDATE dbo.EstimateRevisions SET QuotedTotal=2000 WHERE EstimateRevisionID=@revisionId");
   assert.equal((await f.getProjectBilling(f.ids.projectId)).units[0].contractValue,1000);
 }));
+test("recurrence edits retire and restore untouched visits without deleting billing snapshots", { skip: !enabled }, () => fixture(async (f) => {
+  const { changeProjectRecurrence } = await import("./project-recurrence.ts");
+  const org = (await f.transaction.request().input("id", sql.Int, f.ids.projectId)
+    .query("SELECT OrganizationID AS id FROM dbo.Projects WHERE ProjectID=@id")).recordset[0].id;
+  const original = f.state.units.find(unit => unit.visitDate === "2040-10-10");
+  const skipped = f.state.units.find(unit => unit.visitDate === "2040-10-17");
+  assert.ok(original);
+  assert.ok(skipped);
+  await f.transaction.request().input("id", sql.Int, skipped.serviceVisitId)
+    .query("UPDATE dbo.ServiceVisits SET Status='Skipped' WHERE ServiceVisitID=@id");
+  const first = {
+    effectiveDate: "2040-10-09", startDate: "2040-10-09", endDate: "2040-10-17",
+    expectedPlan: null, rule: { kind: "daily", interval: 2 },
+  };
+  await f.setBillingCompletion(f.ids.projectId, original.unitId, original.scopes[0].scopeId, "In Progress");
+  await assert.rejects(() => changeProjectRecurrence(f.ids.projectId, org, first),
+    error => error.status === 409 && error.conflicts.some(conflict => conflict.visitId === original.serviceVisitId));
+  await f.setBillingCompletion(f.ids.projectId, original.unitId, original.scopes[0].scopeId, "Upcoming");
+  await changeProjectRecurrence(f.ids.projectId, org, first);
+  let state = await f.getProjectBilling(f.ids.projectId);
+  assert.deepEqual(state.units.map(unit => unit.visitDate), ["2040-10-03", "2040-10-09", "2040-10-11", "2040-10-13", "2040-10-15", "2040-10-17"]);
+  const scheduled = async () => (await f.transaction.request().input("id", sql.Int, f.ids.projectId).query(`
+    SELECT CONVERT(char(10),VisitDate,23) AS date FROM dbo.ServiceVisits
+    WHERE ProjectID=@id AND Status='Scheduled' ORDER BY VisitDate
+  `)).recordset.map(row => row.date);
+  assert.deepEqual(await scheduled(), ["2040-10-03", "2040-10-09", "2040-10-11", "2040-10-13", "2040-10-15"]);
+  const retired = (await f.transaction.request().input("id", sql.Int, original.serviceVisitId).query(`
+    SELECT v.Status AS status,v.RecurrenceRetired AS retired,COUNT(s.BillingScopeID) AS scopes
+    FROM dbo.ServiceVisits v JOIN dbo.ProjectBillingUnits u ON u.ServiceVisitID=v.ServiceVisitID
+    JOIN dbo.ProjectBillingScopes s ON s.BillingUnitID=u.BillingUnitID
+    WHERE v.ServiceVisitID=@id GROUP BY v.Status,v.RecurrenceRetired
+  `)).recordset[0];
+  assert.equal(retired.status, "Skipped");
+  assert.equal(retired.retired, true);
+  assert.equal(retired.scopes, original.scopes.length);
+  await changeProjectRecurrence(f.ids.projectId, org, {
+    effectiveDate: "2040-10-10", startDate: "2040-10-10", endDate: "2040-10-17",
+    expectedPlan: state.project.recurrencePlan, rule: { kind: "daily", interval: 7 },
+  });
+  state = await f.getProjectBilling(f.ids.projectId);
+  assert.deepEqual(state.units.map(unit => unit.visitDate), ["2040-10-03", "2040-10-09", "2040-10-10", "2040-10-17"]);
+  const restored = state.units.find(unit => unit.visitDate === "2040-10-10");
+  assert.equal(restored.serviceVisitId, original.serviceVisitId);
+  assert.equal(restored.unitId, original.unitId);
+  assert.deepEqual(restored.scopes.map(scope => scope.scopeId), original.scopes.map(scope => scope.scopeId));
+  assert.equal(restored.skipped, false);
+  assert.equal(state.units.find(unit => unit.visitDate === "2040-10-17").skipped, true);
+  assert.deepEqual(await scheduled(), ["2040-10-03", "2040-10-09", "2040-10-10"]);
+}, true));
+test("a billed future occurrence blocks a recurrence change without retiring any visits", { skip: !enabled }, () => fixture(async (f) => {
+  const { changeProjectRecurrence } = await import("./project-recurrence.ts");
+  const org = (await f.transaction.request().input("id", sql.Int, f.ids.projectId)
+    .query("SELECT OrganizationID AS id FROM dbo.Projects WHERE ProjectID=@id")).recordset[0].id;
+  const billed = f.state.units.find(unit => unit.visitDate === "2040-10-10");
+  assert.ok(billed);
+  const invoiceId = await f.issueProjectInvoice(f.input([f.select(billed, billed.scopes[0])]));
+  await assert.rejects(() => changeProjectRecurrence(f.ids.projectId, org, {
+    effectiveDate: "2040-10-09", startDate: "2040-10-09", endDate: "2040-10-17",
+    expectedPlan: null, rule: { kind: "daily", interval: 2 },
+  }), error => error.status === 409 && error.conflicts.some(conflict => conflict.visitId === billed.serviceVisitId));
+  const after = await f.getProjectBilling(f.ids.projectId);
+  assert.deepEqual(after.units.map(unit => unit.visitDate), f.state.units.map(unit => unit.visitDate));
+  assert.equal(after.invoices[0].invoiceId, invoiceId);
+  assert.equal(after.units.find(unit => unit.unitId === billed.unitId).billed, billed.scopes[0].contractValue);
+  const retired = (await f.transaction.request().input("id", sql.Int, f.ids.projectId)
+    .query("SELECT COUNT(*) AS count FROM dbo.ServiceVisits WHERE ProjectID=@id AND RecurrenceRetired=1")).recordset[0].count;
+  assert.equal(retired, 0);
+}, true));
 test("scope partial then parent remainder cannot rebill the scope", { skip: !enabled }, () => fixture(async (f) => {
   const unit=f.state.units[0];
   await f.issueProjectInvoice(f.input([f.select(unit,unit.scopes[0],"Percentage",50)]));

@@ -12,24 +12,23 @@ type AccountSessionContextValue = {
 
 const AccountSessionContext = createContext<AccountSessionContextValue | null>(null);
 
+async function loadAccountSession(): Promise<AccountSession | null> {
+  try {
+    const res = await fetch("/api/account/session");
+    if (!res.ok) return null;
+    return await res.json() as AccountSession;
+  } catch {
+    return null;
+  }
+}
+
 export function AccountSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AccountSession | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refreshSession = useCallback(async () => {
-    try {
-      const res = await fetch("/api/account/session");
-      if (res.ok) {
-        const data = await res.json();
-        setSession(data as AccountSession);
-      } else {
-        setSession(null);
-      }
-    } catch {
-      setSession(null);
-    } finally {
-      setLoading(false);
-    }
+    setSession(await loadAccountSession());
+    setLoading(false);
   }, []);
 
   const updateSessionLocally = useCallback((updater: (prev: AccountSession | null) => AccountSession | null) => {
@@ -37,8 +36,16 @@ export function AccountSessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshSession();
-  }, [refreshSession]);
+    let active = true;
+    void loadAccountSession().then((data) => {
+      if (!active) return;
+      setSession(data);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <AccountSessionContext.Provider value={{ session, loading, refreshSession, updateSessionLocally }}>

@@ -15,6 +15,7 @@ type BillingProject = {
   projectId: number; organizationId: number; projectName: string; customerId: number | null; projectStatus: ProjectStatus;
   engagementType: "Project" | "Service"; revisionId: number | null; startDate: string | null;
   endDate: string | null; frequency: RecurringFrequency | null;
+  recurrencePlan?: string | null;
 };
 export type BillingInvoice = {
   invoiceId: number; invoiceNo: string; invoiceDate: string; dueDate: string; amount: number | null;
@@ -30,7 +31,7 @@ async function lockProject(transaction: sql.Transaction, projectId: number): Pro
     SELECT ProjectID AS projectId, OrganizationID AS organizationId, ProjectName AS projectName, CustomerID AS customerId, ProjectStatus AS projectStatus,
       EngagementType AS engagementType, AcceptedEstimateRevisionID AS revisionId,
       CONVERT(char(10),ExpectedStartDate,23) AS startDate, CONVERT(char(10),ExpectedEndDate,23) AS endDate,
-      RecurrenceFrequency AS frequency
+      RecurrenceFrequency AS frequency, RecurrencePlan AS recurrencePlan
     FROM dbo.Projects WITH (UPDLOCK,HOLDLOCK) WHERE ProjectID=@projectId
   `);
   if (!result.recordset[0]) throw new BillingError("Project not found");
@@ -86,7 +87,8 @@ export async function ensureProjectBillingSnapshot(transaction: sql.Transaction,
       SELECT v.ProjectID,v.ServiceVisitID,t.SourceRevisionID,t.ContractValue,
         CASE WHEN v.Status='Completed' THEN 'Complete' ELSE 'Upcoming' END, v.OrganizationID
       FROM dbo.ServiceVisits v JOIN dbo.ProjectBillingUnits t ON t.ProjectID=v.ProjectID AND t.ServiceVisitID IS NULL
-      WHERE v.ProjectID=@projectId AND NOT EXISTS (SELECT 1 FROM dbo.ProjectBillingUnits u WHERE u.ServiceVisitID=v.ServiceVisitID);
+      WHERE v.ProjectID=@projectId AND v.RecurrenceRetired=0
+        AND NOT EXISTS (SELECT 1 FROM dbo.ProjectBillingUnits u WHERE u.ServiceVisitID=v.ServiceVisitID);
       INSERT INTO dbo.ProjectBillingScopes(BillingUnitID,SourceScopeID,ScopeName,SortOrder,ContractValue,CompletionStatus,OrganizationID)
       SELECT u.BillingUnitID,s.SourceScopeID,s.ScopeName,s.SortOrder,s.ContractValue,u.CompletionStatus,u.OrganizationID
       FROM dbo.ProjectBillingUnits u JOIN dbo.ProjectBillingUnits t ON t.ProjectID=u.ProjectID AND t.ServiceVisitID IS NULL
@@ -111,7 +113,7 @@ async function readBilling(transaction: sql.Transaction, project: BillingProject
       s.ContractValue AS scopeValue,COALESCE((SELECT SUM(a.Amount) FROM dbo.ProjectInvoiceAllocations a WHERE a.BillingScopeID=s.BillingScopeID),0) AS billed
     FROM dbo.EffectiveProjectBillingUnits u JOIN dbo.EffectiveProjectBillingScopes s ON s.BillingUnitID=u.BillingUnitID
     LEFT JOIN dbo.ServiceVisits v ON v.ServiceVisitID=u.ServiceVisitID
-    WHERE u.ProjectID=@projectId AND ((@recurring=1 AND u.ServiceVisitID IS NOT NULL) OR (@recurring=0 AND u.ServiceVisitID IS NULL))
+    WHERE u.ProjectID=@projectId AND ((@recurring=1 AND u.ServiceVisitID IS NOT NULL AND v.RecurrenceRetired=0) OR (@recurring=0 AND u.ServiceVisitID IS NULL))
     ORDER BY v.VisitDate,u.BillingUnitID,s.SortOrder
   `);
   const units = new Map<number, BillingUnit>();
@@ -171,7 +173,7 @@ export async function getProjectBilling(projectId: number): Promise<ProjectBilli
   try {
     const project = await lockProject(transaction, projectId);
     if (project.engagementType === "Service" && project.projectStatus === "Active" && project.startDate && project.endDate && project.frequency) {
-      await ensureRecurringVisits(transaction, projectId, project.startDate, project.endDate, project.frequency);
+      await ensureRecurringVisits(transaction, projectId, project.startDate, project.endDate, project.frequency, project.startDate, project.endDate, project.recurrencePlan);
     }
     await ensureProjectBillingSnapshot(transaction, projectId);
     const result = await readBilling(transaction, project);

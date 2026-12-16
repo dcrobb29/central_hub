@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import type { EstimateDetails, EstimateLine } from "@/app/lib/estimates";
 import { calculateEstimate } from "@/app/lib/estimate-pricing";
 import { renderCustomerNotes } from "@/app/lib/pdf-customer-notes";
+import { describeRecurrence, resolveRecurrencePlan, recurrenceForecast } from "@/app/lib/recurrence";
 import type { ContractChange } from "@/app/lib/contract-changes";
 
 const money = (value: number) =>
@@ -81,6 +82,12 @@ export function renderEstimatePdf(estimate: EstimateDetails, alternates: Estimat
       if (estimate.customerAddress) doc.fontSize(10).text(estimate.customerAddress);
     }
     doc.fillColor("#000000").fontSize(10).text(`Date: ${new Date(estimate.createdAt).toLocaleDateString()}`);
+    if (estimate.engagementType === "Service") {
+      const plan = resolveRecurrencePlan(estimate.expectedStartDate, estimate.expectedEndDate, estimate.recurrenceFrequency, estimate.recurrencePlan);
+      doc.text(`Service schedule: ${describeRecurrence(plan.segments[0].rule)}`);
+      doc.text(`Service term: ${estimate.expectedStartDate} through ${estimate.expectedEndDate} (inclusive)`);
+      doc.text("Prices are per service visit. Planned dates are not invoice or payment dates.");
+    }
     doc.moveDown(1.2);
 
     if (showLineItems) {
@@ -145,7 +152,11 @@ export function renderEstimatePdf(estimate: EstimateDetails, alternates: Estimat
 
     if (estimate.showSummaryTotal) {
       doc.moveDown(showLineItems ? 0.2 : 2);
-      doc.fontSize(14).font("Helvetica-Bold").text(`Total: ${money(pricing.quotedTotal)}`, { align: "right" });
+      doc.fontSize(14).font("Helvetica-Bold").text(`${estimate.engagementType === "Service" ? "Per service visit" : "Total"}: ${money(pricing.quotedTotal)}`, { align: "right" });
+      if (estimate.engagementType === "Service") {
+        const forecast = recurrenceForecast(resolveRecurrencePlan(estimate.expectedStartDate, estimate.expectedEndDate, estimate.recurrenceFrequency, estimate.recurrencePlan), pricing.quotedTotal);
+        doc.fontSize(10).font("Helvetica").text(`${forecast.count} planned visits / projected service revenue: ${money(forecast.total)}`, { align: "right" });
+      }
       doc.font("Helvetica");
     }
 

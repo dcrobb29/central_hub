@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { ProjectFinancialSummary } from "@/app/lib/projects";
 import { useFilterableTable, type TableColumn } from "@/app/lib/use-filterable-table";
-import { FilterableTableHeaderCell } from "@/app/components/filterable-table-header-cell";
+import { FilterableTableHeaders } from "@/app/components/filterable-table-header-cell";
 import Modal from "@/app/components/modal";
 import Link from "next/link";
 import FinanceCollection, { FinanceRecord, FinanceFacts } from "./finance-collection";
@@ -62,12 +62,6 @@ export default function ProjectFinancesTable({ rows, canCreateProject = false }:
   const selectedProject = rows.find((project) => project.projectId === selectedId);
   const table = useFilterableTable(rows, COLUMNS, { searchableValue, compare: compareProjects, initialPageSize: 50 });
   const {
-    columnFilters,
-    setColumnFilters,
-    sort,
-    toggleSort,
-    openFilter,
-    setOpenFilter,
     filterControlRoot,
     visibleRows,
     paginatedRows,
@@ -132,21 +126,7 @@ export default function ProjectFinancesTable({ rows, canCreateProject = false }:
         <table className="invoiceTable projectFinancesTable">
           <thead>
             <tr>
-              {COLUMNS.map((column, index) => (
-                <FilterableTableHeaderCell
-                  key={column.key}
-                  column={column}
-                  idPrefix="project-finances"
-                  alignPopoverRight={index >= COLUMNS.length - 2}
-                  sortDirection={sort?.key === column.key ? sort.direction : null}
-                  filterValue={columnFilters[column.key] ?? ""}
-                  isFilterOpen={openFilter === column.key}
-                  onToggleSort={() => toggleSort(column.key)}
-                  onToggleFilter={() => setOpenFilter((current) => current === column.key ? null : column.key)}
-                  onFilterChange={(value) => setColumnFilters((current) => ({ ...current, [column.key]: value }))}
-                  onClearFilter={() => setColumnFilters((current) => ({ ...current, [column.key]: "" }))}
-                />
-              ))}
+              <FilterableTableHeaders columns={COLUMNS} idPrefix="project-finances" controls={table} />
             </tr>
           </thead>
           <tbody>

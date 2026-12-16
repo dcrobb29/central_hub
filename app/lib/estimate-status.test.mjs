@@ -94,6 +94,7 @@ function fixture(status = "Draft") {
           if (query.includes("SELECT e.EstimateName")) return { recordset: [{
             EstimateName: "Test bid", EstimateStatus: state.status, EstimateRevisionID: 10,
             EngagementType: "Project", OrganizationID: 7, QuotedTotal: 100,
+            ...state.estimateFields,
           }] };
           return { recordset: state.missing ? [] : [{ status: state.status }] };
         },
@@ -105,6 +106,23 @@ function fixture(status = "Draft") {
   globalThis.estimateStatusDb = state;
   return state;
 }
+
+test("winning a custom recurring estimate carries the exact rule and dates into the project", async () => {
+  const state = fixture();
+  const plan = JSON.stringify({ version: 1, segments: [{
+    effectiveDate: "2026-11-01", startDate: "2026-11-01", endDate: "2027-01-31",
+    rule: { kind: "ordinal", interval: 1, ordinal: 2, weekday: 2, missing: "skip" },
+  }] });
+  state.estimateFields = {
+    EngagementType: "Service", RecurrenceFrequency: "Custom", RecurrencePlan: plan,
+    ExpectedStartDate: new Date("2026-11-01T00:00:00Z"), ExpectedEndDate: new Date("2027-01-31T00:00:00Z"),
+  };
+  assert.equal(await winEstimate(12), 99);
+  const insertion = state.queries.find(({ query }) => query.includes("INSERT INTO dbo.Projects"));
+  assert.equal(insertion.inputs.recurrencePlan, plan);
+  assert.equal(insertion.inputs.recurrenceFrequency, "Custom");
+  assert.equal(state.committed, true);
+});
 
 test("estimate statuses and approval eligibility are separate from project statuses", () => {
   assert.deepEqual(ESTIMATE_STATUSES, ["Draft", "Won", "Lost"]);

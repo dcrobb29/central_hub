@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useState, type SubmitEvent } from "react";
 import TurnstileWidget from "./turnstile-widget";
 
@@ -48,7 +49,7 @@ export default function RegisterClient({ enabled, turnstileSiteKey }: { enabled:
   return <main className="loginShell">
     <div className="loginCard">
       <div className="loginHeader">
-        <img src="/logo2.png" alt="Overhead" className="loginLogo" />
+        <Image src="/logo2.png" width={69} height={52} alt="Overhead" className="loginLogo" />
         <h1 className="loginTitle">Create your account</h1>
         <p className="loginSubtitle">Your verified account starts a separate company workspace.</p>
       </div>

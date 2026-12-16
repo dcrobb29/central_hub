@@ -6,6 +6,7 @@ import { FileDown } from "lucide-react";
 import type { EstimateDetails, LineType } from "@/app/lib/estimates";
 import ContractChangesPanel from "@/app/components/contract-changes-panel";
 import { DocumentNotes } from "@/app/components/document-notes";
+import { RecurrencePlanSummary } from "@/app/components/recurrence-ui";
 import styles from "./estimate-workspace.module.css";
 import EstimateStatusSelector from "./estimate-status-selector";
 
@@ -61,6 +62,10 @@ export default function EstimateRecord({ estimate, selectedTab, canEdit, loading
           <div><dt>End date</dt><dd>{estimate.expectedEndDate || "Ongoing"}</dd></div>
         </>}
       </dl>
+      {estimate.engagementType === "Service" && <RecurrencePlanSummary
+        startDate={estimate.expectedStartDate} endDate={estimate.expectedEndDate}
+        frequency={estimate.recurrenceFrequency ?? "Weekly"} storedPlan={estimate.recurrencePlan ?? null}
+        perVisit={estimate.quotedTotal} />}
       <p className="projectCostHint">Alternates are priced separately from the base estimate. Marking an estimate won carries its accepted scope into Projects &amp; Jobs.</p>
       <DocumentNotes internalNotes={estimate.internalNotes} customerNotes={estimate.customerNotes} />
 

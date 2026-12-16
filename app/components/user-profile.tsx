@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import ProfileModal from "./profile-modal";
 import SettingsModal from "./settings-modal";
 import AppearanceModal from "./appearance-modal";
@@ -40,6 +41,8 @@ export default function UserProfile() {
       // Ignore network errors on logout
     }
     updateSessionLocally(() => null);
+    // A full navigation clears the prior account's client-side state.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/login";
   }
 
@@ -77,7 +80,7 @@ export default function UserProfile() {
           aria-controls="userAccountMenu"
           onClick={() => setIsMenuOpen((open) => !open)}
         >
-          <img className="userAvatar" src="/personnelLogo.png" alt="" />
+          <Image className="userAvatar" src="/personnelLogo.png" width={32} height={32} alt="" />
         </button>
         {isMenuOpen && (
           <div id="userAccountMenu" role="menu" className="userAccountMenu">

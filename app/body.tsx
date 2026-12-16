@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowUpRight, BriefcaseBusiness, ClipboardCheck, ClipboardList } from "lucide-react";
+import { BriefcaseBusiness, ClipboardCheck, ClipboardList } from "lucide-react";
 import "./styles.css";
 
 const HOME_TILES = [

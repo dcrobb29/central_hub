@@ -2,6 +2,7 @@
 import ValidatedInput from "./validated-input";
 
 import { useState, type SubmitEvent } from "react";
+import Image from "next/image";
 import Modal from "@/app/components/modal";
 import type { AccountSession } from "@/app/lib/account";
 
@@ -67,7 +68,7 @@ export default function ProfileModal({
         {success && <p className="billingNotice" role="status">{success}</p>}
 
         <div className="accountProfileSummaryHeader">
-          <img src="/personnelLogo.png" alt="" className="accountProfileSummaryAvatar" />
+          <Image src="/personnelLogo.png" width={56} height={56} alt="" className="accountProfileSummaryAvatar" />
           <div className="accountProfileSummaryText">
             <h3 className="accountProfileSummaryName">{session.user.displayName}</h3>
             <div className="accountProfileSummaryOrgRole">

@@ -41,3 +41,13 @@ test("one-time projects still do not require recurrence dates", () => {
   assert.equal(parsed.expectedEndDate, null);
   assert.equal(parsed.recurrenceFrequency, null);
 });
+
+test("custom recurrence API validates the rule, rejects empty schedules and preserves its complete plan", () => {
+  const body = { ...input, recurrenceFrequency: "Custom", expectedStartDate: "2026-11-01", expectedEndDate: "2027-01-31",
+    recurrenceRule: { kind: "ordinal", interval: 1, ordinal: 2, weekday: 2, missing: "skip" } };
+  const parsed = parseEstimate(body);
+  assert.equal(parsed.recurrenceFrequency, "Custom");
+  assert.deepEqual(JSON.parse(parsed.recurrencePlan).segments[0].rule, body.recurrenceRule);
+  for (const patch of [{ recurrenceRule: null }, { recurrenceRule: { kind: "weekly", interval: 1, weekdays: [] } },
+    { expectedEndDate: "2026-11-01" }]) assert.throws(() => parseEstimate({ ...body, ...patch }));
+});

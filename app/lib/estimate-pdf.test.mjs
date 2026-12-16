@@ -57,6 +57,27 @@ test("PDF includes customer notes but never internal notes with all display opti
   assert.ok(!text.includes("PRIVATEINTERNALMARKER"));
 });
 
+test("recurring PDF identifies ordinal schedule, per-visit pricing and rule-based projected revenue", async () => {
+  const recurrencePlan = JSON.stringify({ version: 1, segments: [{
+    effectiveDate: "2026-11-01", startDate: "2026-11-01", endDate: "2027-01-31",
+    rule: { kind: "ordinal", interval: 1, ordinal: 2, weekday: 2, missing: "skip" },
+  }] });
+  const text = pdfText(await renderEstimatePdf(estimate({
+    engagementType: "Service", recurrenceFrequency: "Custom", recurrencePlan,
+    expectedStartDate: "2026-11-01", expectedEndDate: "2027-01-31", showSummaryTotal: true,
+    lines: [{ quantity: 1, unitCost: 200, freightAmount: 0, lineMarkupPercent: 0 }],
+  })));
+  assert.ok(text.includes("second Tuesday"));
+  assert.ok(text.includes("Per service visit: $200.00"));
+  assert.ok(text.includes("3 planned visits"));
+  assert.ok(text.includes("$600.00"));
+  const hidden = pdfText(await renderEstimatePdf(estimate({
+    engagementType: "Service", recurrenceFrequency: "Custom", recurrencePlan,
+    expectedStartDate: "2026-11-01", expectedEndDate: "2027-01-31", showSummaryTotal: false,
+  })));
+  assert.ok(!hidden.includes("projected service revenue"));
+});
+
 test("PDF excludes internal notes when customer notes are absent or blank", async () => {
   for (const customerNotes of [null, "", "   "]) {
     const text = pdfText(await renderEstimatePdf(estimate({ customerNotes })));

@@ -3,6 +3,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { getSafeRedirectTarget } from "@/app/lib/safe-redirect";
 
 export default function LoginClient({ signupEnabled }: { signupEnabled: boolean }) {
@@ -44,7 +45,7 @@ export default function LoginClient({ signupEnabled }: { signupEnabled: boolean 
     <main className="loginShell">
       <div className="loginCard">
         <div className="loginHeader">
-          <img src="/logo2.png" alt="Overhead" className="loginLogo" />
+          <Image src="/logo2.png" width={69} height={52} alt="Overhead" className="loginLogo" />
           <h1 className="loginTitle">Sign in to your account</h1>
           <p className="loginSubtitle">Enter your email address and password.</p>
         </div>

@@ -2,11 +2,23 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Version and release notes
 
-Current version: **0.2.1 (pre-MVP; release prepared, manual acceptance pending)**.
+Current version: **0.2.2 (pre-MVP; prepared, deployment pending)**.
 Formal tracking began with the historical `0.1.0` baseline; earlier commits are
 summarized without inventing historical releases.
 See [Version notes](CHANGELOG.md) for the numbering policy, commit-based history,
 pending changes, and release/migration verification requirements.
+
+### 0.2.2 - Custom recurrence and housekeeping (2026-12-16)
+
+- Add flexible recurrence rules for estimates and projects, with per-visit
+  forecasts, effective-dated changes, and protected visit and billing history.
+- Improve session and table state handling, share table headers, and remove
+  unused components and starter assets.
+- Both recurrence migrations were verified locally and on Azure
+  `overhead-testdb`. The production build and focused tests passed; commit,
+  deployment, and Azure application smoke testing remain unconfirmed.
+
+See [Custom recurrence](#custom-recurrence-022) for migration and test details.
 
 ### 0.2.1 - Workspace information tips (2026-11-03)
 
@@ -65,6 +77,109 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Azure App Service deployment
+
+### Custom recurrence (0.2.2)
+
+Before testing/deploying the custom recurrence feature, apply
+[custom-recurrence-schema.sql](database/custom-recurrence-schema.sql) separately
+to local and Azure databases, after the existing recurring-field-planning schema,
+followed by [custom-recurrence-billing-schema.sql](database/custom-recurrence-billing-schema.sql).
+The migrations add nullable JSON plan columns, allow `Custom` frequency and
+mark retired occurrences without rewriting stored dates or schedules.
+Run [custom-recurrence.verify.sql](database/custom-recurrence.verify.sql)
+afterward. Expect `EstimatePlanBytes = -1`, `ProjectPlanBytes = -1`,
+`OpenTransactions = 0`, four listed constraints with `IsDisabled = 0` and
+`IsNotTrusted = 0`, the completed-recurrence trigger with `IsDisabled = 0`,
+`RetiredColumnBytes = 1`, and the retirement constraint enabled and trusted.
+The user applied and verified both migrations on local `centralHubTest` and Azure
+`overhead-testdb`. Application deployment and Azure smoke checks remain
+unconfirmed; SQL deployment is not automatic. Apply and verify both migrations
+separately on any other database that will run this app.
+
+Schedules support every N days, every N weeks on selected weekdays, or every
+N months on a numbered day/ordinal weekday. For example, monthly on the second
+Tuesday is distinct from every two weeks. Weeks begin Monday. Start/end dates
+are inclusive; the start need not itself match the rule. Missing numbered dates
+and fifth weekdays offer skip/last-valid alternatives. Twelve-month intervals
+cover annual recurrence without a separate yearly editor.
+
+Prices are per service visit. Rule-based occurrence counts and monthly service
+revenue are contractual planning projections, **not cashflow, earned revenue,
+invoice due dates, or the actual scheduled workload**. Moving or unscheduling
+a visit does not silently change this forecast. Monthly breakdowns list months
+with planned service. Estimated costs, margin and cash timing are not new
+forecast features in this milestone.
+
+Project changes are allowed for Upcoming/Active recurring projects with an
+accepted estimate and project-write permission. Choose an effective date after
+today (UTC), later than the latest existing phase; the new phase anchors there.
+Prior rule phases remain in history and continue to determine earlier forecast
+months. A change that would remove an assigned, manually moved/skipped,
+customized, completed, billed or contract-linked visit is blocked in its entirety,
+with conflicts listed. Matching occurrence IDs are preserved. Future untouched
+nonmatching visits and their untouched generated tasks/billing units are removed
+transactionally from the active schedule by retiring them, while retaining their
+tasks and billing snapshots. A later rule matching a retired date restores its
+original visit and snapshot; a manually skipped visit remains skipped.
+Replacements are generated when the Active-project planner or billing loader
+next requests them. A completed project remains read-only.
+New requests check the previously loaded plan to reject stale edits.
+
+Operational bounds are 1-1200 for integer intervals, 10,000 occurrences per
+agreement, and 100 effective-dated phases. Required end dates keep generation
+finite; no holidays/weekends are shifted automatically. Existing original
+recurrence dates protect moved/skipped visits from regeneration.
+
+Local checks included estimate preview/save and PDF, project activation,
+effective-dated changes, skipped-visit conflicts, and invoice occurrence dates.
+SQL integration tests verified retirement and restoration without deleting
+billing snapshots, and that billed occurrences block removal. The user reported
+the remaining main local checks were confirmed. Production build and targeted
+lint/type-check passed; Azure application smoke testing remains pending.
+
+The pending changes also fix session and table-pagination effect lint errors,
+share sortable/filterable table headers, and remove an unused profile stub and
+unreferenced starter images.
+
+#### Custom recurrence manual acceptance
+
+Use synthetic local test data after migration. Do not edit real customer
+schedules for these checks.
+
+1. Create a $200-per-visit service estimate from `2026-11-01` to `2027-01-31`,
+   monthly on the second Tuesday. Preview/save/reopen must show `2026-11-10`,
+   `2026-12-08`, `2027-01-12`, three visits and $600 projected service revenue,
+   with one $200 visit in each month. PDF identifies the same rule and per-visit
+   amount; hiding PDF totals must not expose projected revenue.
+2. With the same start, a third-Wednesday rule yields November 18, December 16,
+   January 20. Fifth-Tuesday skip gives no November visit and December 29;
+   last-matching fallback adds November 24. Last Tuesday is selectable directly.
+3. Check monthly day 31 across February using both skip and last-valid;
+   every 12 months from February 29 preserves leap-year behavior. Weekly rules
+   can include multiple weekdays with alternating Monday-based weeks.
+   Daily intervals work. Blank/invalid intervals, no weekdays, end-before-start,
+   and a rule producing zero visits must visibly block saving.
+4. Open an existing legacy weekly/monthly estimate without changing its rule;
+   confirm preview/save/reopen retains the original date pattern and clamping.
+   Mark a custom estimate won and confirm its full schedule reaches the project.
+   Activate the test project and compare planner visits and billing occurrences
+   to the same rule dates. Repeated loading must not duplicate occurrences.
+5. On a separate future-dated test project, change the rule effective after today
+   and after its latest phase. Confirm earlier forecast months remain unchanged,
+   removed untouched future visits disappear, new matching visits appear after
+   planner/billing load, and retained matches keep their existing identity.
+6. Assign a crew member, add visit notes, customize/reorder its tasks,
+   move/unschedule, complete or invoice a future occurrence,
+   then propose a change removing it. Expect conflicts and **no partial save**.
+   Confirm the visit, assignment and billing history remain. A manually moved/
+   skipped visit must not regenerate at its original date after reload.
+7. Open two edit tabs; save one change, then attempt the other. The stale edit
+   must be rejected. Check viewer denial, another organization's project denial,
+   completed-project read-only behavior, and absence of money projections without
+   finance-read permission.
+8. Repeat relevant smoke checks in Azure only after its migration and an approved
+   deployment. Neither automated mocked tests nor local success verify live
+   Azure locking, migrations, or scheduling.
 
 ### Numeric and US contact entry validation
 
@@ -490,12 +605,11 @@ node --experimental-strip-types --test app\lib\account-registration.test.mjs app
 ## Initial Azure SQL schema
 
 [database/azure-sql-baseline.sql](database/azure-sql-baseline.sql) is a schema-only
-snapshot exported from the working local `centralHubTest` database on 2026-10-16.
-It targets Azure SQL Database and includes 47 tables, 4 views, 59 triggers,
-177 indexes (including primary/unique constraints), 143 foreign keys, 65 check
-constraints, and 118 defaults. No table rows, database users, logins, credentials,
-or permission grants were exported. Azure SQL syntax parsing passed; this is
-not yet evidence of a successful deployment to an empty Azure database.
+snapshot initially exported from the working local `centralHubTest` database on
+2026-10-16 and subsequently updated for custom recurrence. No table rows,
+database users, logins, credentials, or permission grants were exported. Azure
+SQL syntax parsing of the original snapshot passed; this is not evidence of a
+successful deployment of the updated baseline to an empty Azure database.
 
 Use it only to initialize a **new, empty database**, not to upgrade an existing
 database. In SSMS, connect to the Azure SQL server using the configured
@@ -510,6 +624,10 @@ After the baseline, apply
 [database/estimate-status-schema.sql](database/estimate-status-schema.sql):
 this idempotently enforces Draft/Won/Lost and converts any legacy Sent
 estimates to Draft.
+
+Before deploying custom recurrence, also apply the two recurrence migrations in
+the order listed in [Custom recurrence](#custom-recurrence-022).
+The baseline does not include the retired-occurrence billing column.
 
 Do not replay all older migration files or run the organization foundation
 bootstrap: their existing schema changes are already reflected in this snapshot,

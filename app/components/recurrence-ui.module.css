@@ -1,0 +1,134 @@
+.editor {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.ruleFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ui-color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  min-height: 40px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: 6px;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font: inherit;
+}
+
+.field span {
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: 6px;
+}
+
+.weekdays legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.weekdays label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-color-text);
+  font-size: 12px;
+}
+
+.validation {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-color-danger);
+  border-radius: 6px;
+  color: var(--ui-color-danger);
+  font-size: 13px;
+}
+
+.ruleDescription {
+  margin: 0;
+  color: var(--ui-color-text);
+  font-size: 13px;
+}
+
+.preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: 8px;
+  background: var(--ui-color-surface-alt);
+  color: var(--ui-color-text);
+  font-size: 13px;
+}
+
+.preview p {
+  margin: 0;
+}
+
+.history {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.history > div {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--ui-color-primary);
+  background: var(--ui-color-surface-alt);
+  font-size: 13px;
+}
+
+.history span,
+.monthTable small {
+  color: var(--ui-color-muted);
+}
+
+.monthTable {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.monthRows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 4px 12px;
+}
+
+.monthRows > div {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}

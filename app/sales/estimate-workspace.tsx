@@ -7,7 +7,7 @@ import { WorkspaceHeading } from "@/app/components/workspace-ui";
 import { Fragment, useRef, useState, type SubmitEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpRight, FileDown, Library, Plus, Trash2 } from "lucide-react";
+import { FileDown, Library, Plus, Trash2 } from "lucide-react";
 import {
   calculateEstimate,
   type EstimateMarkupMode,
@@ -43,6 +43,8 @@ import {
   requireUnitAbbreviation,
   type UnitPreset,
 } from "@/app/lib/unit-presets";
+import { createRecurrencePlan, legacyRule, recurrenceDates, resolveRecurrencePlan, type RecurrenceRule } from "@/app/lib/recurrence";
+import { RecurrenceEditor } from "@/app/components/recurrence-ui";
 
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -55,7 +57,9 @@ const FREQUENCY_LABELS: Record<string, string> = {
   Quarterly: "Quarterly",
   SemiAnnually: "Semi-annually",
   Annually: "Annually",
+  Custom: "Custom",
 };
+type EditorFrequency = RecurrenceFrequency | "Custom";
 
 function formatDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString();
@@ -155,7 +159,8 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
   const [groupingMode, setGroupingMode] = useState<EstimateGroupingMode>("None");
   const [activeEngagementTab, setActiveEngagementTab] = useState<EngagementType>(selectedEstimate?.engagementType ?? "Project");
   const [engagementType, setEngagementType] = useState<EngagementType>("Project");
-  const [recurrenceFrequency, setRecurrenceFrequency] = useState<RecurrenceFrequency>("Weekly");
+  const [recurrenceFrequency, setRecurrenceFrequency] = useState<EditorFrequency>("Weekly");
+  const [customRecurrenceRule, setCustomRecurrenceRule] = useState<RecurrenceRule | null>(null);
   const [expectedStartDate, setExpectedStartDate] = useState<string | null>(null);
   const [expectedEndDate, setExpectedEndDate] = useState<string | null>(null);
   const [scopes, setScopes] = useState<string[]>([]);
@@ -280,6 +285,7 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
     setEditingEstimateId(null);
     setEngagementType(activeEngagementTab);
     setRecurrenceFrequency("Weekly");
+    setCustomRecurrenceRule(null);
     setExpectedStartDate(null);
     setExpectedEndDate(null);
   }
@@ -313,6 +319,16 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
       setGroupingMode(details.groupingMode);
       setEngagementType(details.engagementType);
       setRecurrenceFrequency(details.recurrenceFrequency ?? "Weekly");
+      let loadedCustomRule: RecurrenceRule | null = null;
+      if (details.recurrenceFrequency === "Custom") {
+        try {
+          loadedCustomRule = resolveRecurrencePlan(details.expectedStartDate, details.expectedEndDate,
+            details.recurrenceFrequency, details.recurrencePlan ?? null).segments[0]?.rule ?? null;
+        } catch {
+          loadedCustomRule = null;
+        }
+      }
+      setCustomRecurrenceRule(loadedCustomRule);
       setExpectedStartDate(details.expectedStartDate);
       setExpectedEndDate(details.expectedEndDate);
       setScopes([...details.scopes].sort((a, b) => a.sortOrder - b.sortOrder).map((scope) => scope.scopeName));
@@ -499,6 +515,17 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
         unitName: requireUnitAbbreviation(line.unitName, unitPresets, index + 1),
       }));
       if (alternateDrafts.length && alternatePricingError) throw new Error(alternatePricingError);
+      let recurrenceRule: RecurrenceRule | null = null;
+      if (engagementType === "Service") {
+        if (!expectedStartDate || !expectedEndDate) throw new Error("Recurring work needs a start date and end date.");
+        recurrenceRule = recurrenceFrequency === "Custom"
+          ? customRecurrenceRule
+          : legacyRule(expectedStartDate, recurrenceFrequency ?? "");
+        if (!recurrenceRule) throw new Error("Choose a valid custom recurrence rule.");
+        if (recurrenceDates(createRecurrencePlan(expectedStartDate, expectedEndDate, recurrenceRule)).length === 0) {
+          throw new Error("This recurrence has no occurrences in the selected date range. Adjust the dates or recurrence before saving.");
+        }
+      }
       const url = editingEstimateId != null ? `/api/sales/estimates/${editingEstimateId}` : "/api/sales/estimates";
       const response = await fetch(url, {
         method: editingEstimateId != null ? "PUT" : "POST",
@@ -516,6 +543,7 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
           groupingMode,
           engagementType,
           recurrenceFrequency: engagementType === "Service" ? recurrenceFrequency : null,
+          ...(engagementType === "Service" && recurrenceFrequency === "Custom" ? { recurrenceRule } : {}),
           expectedStartDate: engagementType === "Service" ? expectedStartDate : null,
           expectedEndDate: engagementType === "Service" ? expectedEndDate : null,
           scopes: scopes.map((scope) => scope.trim()).filter((scope) => scope.length > 0),
@@ -901,22 +929,19 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
                   </label>
                   {engagementType === "Service" && (
                     <>
-                      <label className="financeImportField">Recurrence
-                        <select value={recurrenceFrequency ?? "Weekly"} onChange={(event) => setRecurrenceFrequency(event.target.value as RecurrenceFrequency)}>
-                          <option value="Weekly">Weekly</option>
-                          <option value="Biweekly">Biweekly</option>
-                          <option value="Monthly">Monthly</option>
-                          <option value="Quarterly">Quarterly</option>
-                          <option value="SemiAnnually">Semi-annually</option>
-                          <option value="Annually">Annually</option>
-                        </select>
-                      </label>
                       <label className="financeImportField">Expected start date *
                         <input type="date" value={expectedStartDate ?? ""} onChange={(event) => setExpectedStartDate(event.target.value || null)} required />
                       </label>
                       <label className="financeImportField">Expected end date *
                         <input type="date" value={expectedEndDate ?? ""} min={expectedStartDate ?? undefined} onChange={(event) => setExpectedEndDate(event.target.value || null)} required />
                       </label>
+                      <div className="financeImportField">
+                        <RecurrenceEditor frequency={recurrenceFrequency} onFrequencyChange={(value) => {
+                          setRecurrenceFrequency(value);
+                          if (value === "Custom" && !customRecurrenceRule) setCustomRecurrenceRule({ kind: "daily", interval: 1 });
+                        }} customRule={customRecurrenceRule} onCustomRuleChange={setCustomRecurrenceRule}
+                          startDate={expectedStartDate} endDate={expectedEndDate} perVisit={pricing.quotedTotal} />
+                      </div>
                     </>
                   )}
                 </div>

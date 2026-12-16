@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 export default function SampleDataToggle() {
   const router = useRouter();
   const [hasSampleData, setHasSampleData] = useState<boolean | null>(null);
-  const [recordCount, setRecordCount] = useState<number>(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -22,7 +21,6 @@ export default function SampleDataToggle() {
           const data = await res.json();
           if (isMounted) {
             setHasSampleData(Boolean(data.hasSampleData));
-            setRecordCount(Number(data.recordCount || 0));
           }
         }
       } catch {
@@ -60,7 +58,6 @@ export default function SampleDataToggle() {
       }
 
       setHasSampleData(Boolean(data.hasSampleData));
-      setRecordCount(Number(data.recordCount || 0));
       setStatusMessage(
         nextAction === "include"
           ? `Sample data loaded (${data.recordCount || 76} records)! Refreshing...`

@@ -19,6 +19,7 @@ import ProjectHubActions from "../project-hub-actions";
 import ProjectAttachmentsPanel from "../project-attachments-panel";
 import FieldOperationsWorkspace from "@/app/field-operations/field-operations-workspace";
 import ContractChangesPanel from "@/app/components/contract-changes-panel";
+import ProjectRecurrencePanel from "../project-recurrence-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,11 @@ export default async function ProjectPage({ params, searchParams }: {
         <div><dt>End date</dt><dd>{project.expectedEndDate ?? "Not specified"}</dd></div>
         <div><dt>Work type</dt><dd>{project.engagementType === "Service" ? `Recurring service - ${project.recurrenceFrequency ?? "Frequency not specified"}` : "One-time project"}</dd></div>
       </dl>
+      {project.engagementType === "Service" && <ProjectRecurrencePanel projectId={projectId}
+        projectStatus={project.projectStatus} canWriteProject={canWriteProject} canReadFinances={canReadFinances}
+        recurrenceFrequency={project.recurrenceFrequency} expectedStartDate={project.expectedStartDate}
+        expectedEndDate={project.expectedEndDate} recurrencePlan={project.recurrencePlan ?? null}
+        perVisit={project.baseQuotedTotal ?? project.quotedTotal} />}
       {canWriteProject && <ProjectCustomerSelector projectId={projectId} customerId={project.customerId}
         customers={customers} readOnly={project.projectStatus === "Complete"} />}
       <DocumentNotes internalNotes={project.internalNotes} customerNotes={project.customerNotes} />

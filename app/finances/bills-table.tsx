@@ -10,7 +10,7 @@ import type { AllocationBill } from "@/app/lib/project-costs";
 import type { Bill } from "@/app/lib/bills";
 import type { ProjectOption } from "@/app/lib/projects";
 import { useFilterableTable, type TableColumn } from "@/app/lib/use-filterable-table";
-import { FilterableTableHeaderCell } from "@/app/components/filterable-table-header-cell";
+import { FilterableTableHeaders } from "@/app/components/filterable-table-header-cell";
 import Modal from "@/app/components/modal";
 import BillSplitToggle from "@/app/components/bill-split-toggle";
 import FinanceCollection, { FinanceRecord, FinanceFacts } from "./finance-collection";
@@ -170,12 +170,6 @@ export default function BillsTable({ bills, projectOptions, allocations }: { bil
 
   const table = useFilterableTable(bills, COLUMNS, { searchableValue, compare: compareBills, initialPageSize: 50 });
   const {
-    columnFilters,
-    setColumnFilters,
-    sort,
-    toggleSort,
-    openFilter,
-    setOpenFilter,
     filterControlRoot,
     visibleRows: visibleBills,
     paginatedRows: paginatedBills,
@@ -309,21 +303,7 @@ export default function BillsTable({ bills, projectOptions, allocations }: { bil
         <table className="invoiceTable">
           <thead>
             <tr>
-              {COLUMNS.map((column, index) => (
-                <FilterableTableHeaderCell
-                  key={column.key}
-                  column={column}
-                  idPrefix="bill"
-                  alignPopoverRight={index >= COLUMNS.length - 2}
-                  sortDirection={sort?.key === column.key ? sort.direction : null}
-                  filterValue={columnFilters[column.key] ?? ""}
-                  isFilterOpen={openFilter === column.key}
-                  onToggleSort={() => toggleSort(column.key)}
-                  onToggleFilter={() => setOpenFilter((current) => current === column.key ? null : column.key)}
-                  onFilterChange={(value) => setColumnFilters((current) => ({ ...current, [column.key]: value }))}
-                  onClearFilter={() => setColumnFilters((current) => ({ ...current, [column.key]: "" }))}
-                />
-              ))}
+              <FilterableTableHeaders columns={COLUMNS} idPrefix="bill" controls={table} />
               <th>Actions</th>
             </tr>
           </thead>

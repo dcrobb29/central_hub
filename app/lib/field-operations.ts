@@ -79,9 +79,9 @@ export async function getFieldOperationsSchedule(startDate: string, endDate: str
     .input("startDate", sql.Date, asSqlDate(startDate))
     .input("endDate", sql.Date, asSqlDate(endDate))
     .input("organizationId", sql.Int, organizationId ?? null)
-    .query<{ projectId: number; startDate: string; endDate: string; frequency: RecurringFrequency }>(`
+    .query<{ projectId: number; startDate: string; endDate: string; frequency: RecurringFrequency; recurrencePlan: string | null }>(`
       SELECT ProjectID AS projectId, CONVERT(varchar(10), ExpectedStartDate, 23) AS startDate,
-        CONVERT(varchar(10), ExpectedEndDate, 23) AS endDate, RecurrenceFrequency AS frequency
+        CONVERT(varchar(10), ExpectedEndDate, 23) AS endDate, RecurrenceFrequency AS frequency, RecurrencePlan AS recurrencePlan
       FROM dbo.Projects
       WHERE EngagementType = 'Service' AND AcceptedEstimateRevisionID IS NOT NULL
         AND ProjectStatus = 'Active'
@@ -95,7 +95,7 @@ export async function getFieldOperationsSchedule(startDate: string, endDate: str
     await transaction.begin();
     try {
       for (const project of recurring.recordset) {
-        await ensureRecurringVisits(transaction, project.projectId, project.startDate, project.endDate, project.frequency, startDate, endDate);
+        await ensureRecurringVisits(transaction, project.projectId, project.startDate, project.endDate, project.frequency, startDate, endDate, project.recurrencePlan);
       }
       await transaction.commit();
     } catch (error) {

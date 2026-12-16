@@ -18,7 +18,7 @@ import {
 export type LineType = "Material" | "Labor" | "Equipment";
 export type EstimateGroupingMode = "None" | "Scope" | "Type";
 export type EngagementType = "Project" | "Service";
-export type RecurrenceFrequency = "Weekly" | "Biweekly" | "Monthly" | "Quarterly" | "SemiAnnually" | "Annually" | null;
+export type RecurrenceFrequency = "Weekly" | "Biweekly" | "Monthly" | "Quarterly" | "SemiAnnually" | "Annually" | "Custom" | null;
 
 export type EstimateLineInput = EstimatePricingLine & {
   description: string;
@@ -38,6 +38,7 @@ export type CreateEstimateInput = {
   customerNotes: string | null;
   engagementType: EngagementType;
   recurrenceFrequency: RecurrenceFrequency;
+  recurrencePlan?: string | null;
   expectedStartDate: string | null;
   expectedEndDate: string | null;
   markupMode: EstimateMarkupMode;
@@ -74,6 +75,7 @@ export type EstimateSummary = {
   status: EstimateStatus;
   engagementType: EngagementType;
   recurrenceFrequency: RecurrenceFrequency;
+  recurrencePlan?: string | null;
   expectedStartDate: string | null;
   expectedEndDate: string | null;
   showQuantities: boolean;
@@ -128,6 +130,7 @@ export type ProjectWithEstimate = {
   customerNotes: string | null;
   engagementType: EngagementType;
   recurrenceFrequency: RecurrenceFrequency;
+  recurrencePlan?: string | null;
   expectedStartDate: string | null;
   expectedEndDate: string | null;
   estimateName: string | null;
@@ -152,6 +155,7 @@ export async function getEstimates(organizationId:number): Promise<EstimateSumma
       e.EstimateStatus AS status,
       e.EngagementType AS engagementType,
       e.RecurrenceFrequency AS recurrenceFrequency,
+      e.RecurrencePlan AS recurrencePlan,
       CONVERT(varchar(10), e.ExpectedStartDate, 23) AS expectedStartDate,
       CONVERT(varchar(10), e.ExpectedEndDate, 23) AS expectedEndDate,
       e.ShowQuantities AS showQuantities,
@@ -204,6 +208,7 @@ export async function getEstimateDetails(estimateId: number): Promise<EstimateDe
         e.EstimateStatus AS status,
         e.EngagementType AS engagementType,
         e.RecurrenceFrequency AS recurrenceFrequency,
+        e.RecurrencePlan AS recurrencePlan,
         CONVERT(varchar(10), e.ExpectedStartDate, 23) AS expectedStartDate,
         CONVERT(varchar(10), e.ExpectedEndDate, 23) AS expectedEndDate,
         e.ShowQuantities AS showQuantities,
@@ -292,14 +297,15 @@ export async function createEstimate(input: CreateEstimateInput, organizationId:
       .input("customerNotes", sql.NVarChar(4000), input.customerNotes)
       .input("engagementType", sql.VarChar(16), input.engagementType)
       .input("recurrenceFrequency", sql.VarChar(16), input.recurrenceFrequency)
+      .input("recurrencePlan", sql.NVarChar(sql.MAX), input.recurrencePlan ?? null)
       .input("expectedStartDate", sql.Date, input.expectedStartDate)
       .input("expectedEndDate", sql.Date, input.expectedEndDate)
       .input("org",sql.Int,organizationId)
       .query<{ EstimateID: number }>(`
         INSERT INTO dbo.Estimates (
-          EstimateName, CustomerName, CustomerID, CustomerAddressSnapshot, InternalNotes, CustomerNotes, EngagementType, RecurrenceFrequency, ExpectedStartDate, ExpectedEndDate,OrganizationID
+          EstimateName, CustomerName, CustomerID, CustomerAddressSnapshot, InternalNotes, CustomerNotes, EngagementType, RecurrenceFrequency, RecurrencePlan, ExpectedStartDate, ExpectedEndDate,OrganizationID
         )
-        VALUES (@estimateName, @customerName, @customerId, @customerAddress, @internalNotes, @customerNotes, @engagementType, @recurrenceFrequency, @expectedStartDate, @expectedEndDate,
+        VALUES (@estimateName, @customerName, @customerId, @customerAddress, @internalNotes, @customerNotes, @engagementType, @recurrenceFrequency, @recurrencePlan, @expectedStartDate, @expectedEndDate,
           COALESCE(@org,(SELECT TOP(1) OrganizationID FROM dbo.Organizations ORDER BY OrganizationID)));
         SELECT CONVERT(int, SCOPE_IDENTITY()) AS EstimateID;
       `);
@@ -464,6 +470,7 @@ export async function updateEstimate(estimateId: number, input: CreateEstimateIn
       .input("internalNotes", sql.NVarChar(4000), input.internalNotes)
       .input("customerNotes", sql.NVarChar(4000), input.customerNotes)
       .input("recurrenceFrequency", sql.VarChar(16), input.recurrenceFrequency)
+      .input("recurrencePlan", sql.NVarChar(sql.MAX), input.recurrencePlan ?? null)
       .input("expectedStartDate", sql.Date, input.expectedStartDate)
       .input("expectedEndDate", sql.Date, input.expectedEndDate)
       .query(`
@@ -473,6 +480,7 @@ export async function updateEstimate(estimateId: number, input: CreateEstimateIn
           CustomerAddressSnapshot = CASE WHEN @keepSnapshot = 1 THEN CustomerAddressSnapshot ELSE @customerAddress END,
           CustomerID = @customerId,
           InternalNotes = @internalNotes, CustomerNotes = @customerNotes, RecurrenceFrequency = @recurrenceFrequency,
+          RecurrencePlan = @recurrencePlan,
           ExpectedStartDate = @expectedStartDate, ExpectedEndDate = @expectedEndDate
         WHERE EstimateID = @estimateId
       `);
@@ -603,13 +611,14 @@ export async function winEstimate(estimateId: number, alternateApproval?: Initia
         EstimateRevisionID: number | null;
         EngagementType: EngagementType;
         RecurrenceFrequency: RecurrenceFrequency;
+        RecurrencePlan: string | null;
         ExpectedStartDate: Date | null;
         ExpectedEndDate: Date | null;
         OrganizationID: number;
         CustomerID: number | null;
         QuotedTotal: number;
       }>(`
-        SELECT e.EstimateName, e.EstimateStatus, e.InternalNotes, e.CustomerNotes, e.EngagementType, e.RecurrenceFrequency,
+        SELECT e.EstimateName, e.EstimateStatus, e.InternalNotes, e.CustomerNotes, e.EngagementType, e.RecurrenceFrequency, e.RecurrencePlan,
           e.ExpectedStartDate, e.ExpectedEndDate, r.EstimateRevisionID,e.OrganizationID,e.CustomerID,r.QuotedTotal
         FROM dbo.Estimates e WITH (UPDLOCK, HOLDLOCK)
         OUTER APPLY (
@@ -630,6 +639,7 @@ export async function winEstimate(estimateId: number, alternateApproval?: Initia
           estimate.ExpectedStartDate?.toISOString().slice(0, 10),
           estimate.ExpectedEndDate?.toISOString().slice(0, 10),
           estimate.RecurrenceFrequency,
+          estimate.RecurrencePlan,
         );
       } catch {
         throw new Error("invalid-recurring-schedule");
@@ -646,16 +656,17 @@ export async function winEstimate(estimateId: number, alternateApproval?: Initia
       .input("revisionId", sql.Int, estimate.EstimateRevisionID)
       .input("engagementType", sql.VarChar(16), estimate.EngagementType)
       .input("recurrenceFrequency", sql.VarChar(16), estimate.RecurrenceFrequency)
+      .input("recurrencePlan", sql.NVarChar(sql.MAX), estimate.RecurrencePlan ?? null)
       .input("expectedStartDate", sql.Date, estimate.ExpectedStartDate)
       .input("expectedEndDate", sql.Date, estimate.ExpectedEndDate)
       .input("org",sql.Int,estimate.OrganizationID)
       .input("customerId",sql.Int,estimate.CustomerID)
       .query<{ ProjectID: number }>(`
         INSERT INTO dbo.Projects (
-          ProjectName, ProjectStatus, InternalNotes, CustomerNotes, AcceptedEstimateRevisionID, EngagementType, RecurrenceFrequency,
+          ProjectName, ProjectStatus, InternalNotes, CustomerNotes, AcceptedEstimateRevisionID, EngagementType, RecurrenceFrequency, RecurrencePlan,
           ExpectedStartDate, ExpectedEndDate,OrganizationID,CustomerID
         )
-        VALUES (@projectName, @status, @internalNotes, @customerNotes, @revisionId, @engagementType, @recurrenceFrequency,
+        VALUES (@projectName, @status, @internalNotes, @customerNotes, @revisionId, @engagementType, @recurrenceFrequency, @recurrencePlan,
           @expectedStartDate, @expectedEndDate,@org,@customerId);
         SELECT CONVERT(int, SCOPE_IDENTITY()) AS ProjectID;
       `);
@@ -716,6 +727,7 @@ export async function getProjectsWithEstimates(filter: { organizationId: number;
       p.CustomerNotes AS customerNotes,
       p.EngagementType AS engagementType,
       p.RecurrenceFrequency AS recurrenceFrequency,
+      p.RecurrencePlan AS recurrencePlan,
       CONVERT(varchar(10), p.ExpectedStartDate, 23) AS expectedStartDate,
       CONVERT(varchar(10), p.ExpectedEndDate, 23) AS expectedEndDate,
       e.EstimateName AS estimateName,
@@ -759,6 +771,7 @@ export async function getProjectsWithEstimates(filter: { organizationId: number;
         customerNotes: row.customerNotes,
         engagementType: row.engagementType,
         recurrenceFrequency: row.recurrenceFrequency,
+        recurrencePlan: row.recurrencePlan,
         expectedStartDate: row.expectedStartDate,
         expectedEndDate: row.expectedEndDate,
         estimateName: row.estimateName,

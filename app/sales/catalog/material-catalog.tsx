@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { MaterialPriceEntry, MaterialWithLatestPrice } from "@/app/lib/materials";
 import { useFilterableTable, type TableColumn } from "@/app/lib/use-filterable-table";
-import { FilterableTableHeaderCell } from "@/app/components/filterable-table-header-cell";
+import { FilterableTableHeaders } from "@/app/components/filterable-table-header-cell";
 import Modal from "@/app/components/modal";
 import { WorkspaceHeading } from "@/app/components/workspace-ui";
 
@@ -79,20 +79,15 @@ export default function MaterialCatalog({ materials }: { materials: MaterialWith
   const [newPriceDate, setNewPriceDate] = useState(todayIso);
   const [newPriceVendor, setNewPriceVendor] = useState("");
 
+  const table = useFilterableTable(materials, COLUMNS, { searchableValue, compare: compareMaterials });
   const {
     search,
     setSearch,
-    columnFilters,
-    setColumnFilters,
-    sort,
-    toggleSort,
-    openFilter,
-    setOpenFilter,
     filterControlRoot,
     visibleRows: visibleMaterials,
     clearFilters,
     hasActiveFilters,
-  } = useFilterableTable(materials, COLUMNS, { searchableValue, compare: compareMaterials });
+  } = table;
 
   function resetForm() {
     setMaterialName("");
@@ -204,21 +199,7 @@ export default function MaterialCatalog({ materials }: { materials: MaterialWith
         <table className="invoiceTable salesEstimateTable">
           <thead>
             <tr>
-              {COLUMNS.map((column, index) => (
-                <FilterableTableHeaderCell
-                  key={column.key}
-                  column={column}
-                  idPrefix="material"
-                  alignPopoverRight={index >= COLUMNS.length - 2}
-                  sortDirection={sort?.key === column.key ? sort.direction : null}
-                  filterValue={columnFilters[column.key] ?? ""}
-                  isFilterOpen={openFilter === column.key}
-                  onToggleSort={() => toggleSort(column.key)}
-                  onToggleFilter={() => setOpenFilter((current) => current === column.key ? null : column.key)}
-                  onFilterChange={(value) => setColumnFilters((current) => ({ ...current, [column.key]: value }))}
-                  onClearFilter={() => setColumnFilters((current) => ({ ...current, [column.key]: "" }))}
-                />
-              ))}
+              <FilterableTableHeaders columns={COLUMNS} idPrefix="material" controls={table} />
               <th>Actions</th>
             </tr>
           </thead>

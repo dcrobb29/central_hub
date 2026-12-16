@@ -2,8 +2,8 @@
 
 ## Versioning policy
 
-- Current application version: **0.2.1** (pre-MVP; release prepared, manual
-  acceptance pending). Formal tracking adopted on 2026-10-24 with the historical
+- Current application version: **0.2.2** (pre-MVP; prepared, deployment
+  pending). Formal tracking adopted on 2026-10-24 with the historical
   `0.1.0` baseline. This is not a claim of MVP readiness or deployment.
 - Use `MAJOR.MINOR.PATCH`. While pre-MVP, use `0.X.Y`: increment the minor
   number for a substantial feature milestone or incompatible workflow/schema
@@ -22,6 +22,65 @@
 - Code deployment does not apply SQL migrations. Record local and Azure
   migration results separately; do not treat automated tests as live deployment
   verification.
+
+## 0.2.2 - Prepared 2026-12-16
+
+**Status:** Local checks and the Azure test database migrations are confirmed.
+Commit, deployment, and Azure application smoke checks remain unconfirmed.
+
+### Custom recurring estimates and projects
+
+- Define every-N-day schedules, every-N-week schedules with selected weekdays,
+  and every-N-month schedules on a numbered date or ordinal weekday, including
+  the second Tuesday, fifth Wednesday, and last Friday. Quarterly/annual
+  schedules are expressed as every 3/12 months.
+- Choose whether missing month dates or fifth weekdays skip an occurrence or
+  use the last valid/matching day. Require inclusive start/end dates and begin
+  with the first matching occurrence, not an extra unmatched start-date visit.
+  Weeks follow the existing Monday-based planner convention.
+- Share one calendar engine for previews, planner/billing occurrence generation,
+  and per-visit service-revenue projections. Display occurrence counts and
+  monthly revenue separately from invoices, payments, and manually moved/
+  skipped scheduling. Estimate PDFs identify per-visit pricing and the rule.
+- Preserve existing weekly through annual date behavior without rewriting legacy
+  records. Carry custom rules intact when estimates become projects.
+- Project edits use future effective dates (after today in UTC), append rule
+  history, and preserve earlier forecast periods. Retire only future untouched
+  series visits that no longer match, preserving their billing snapshots;
+  restore their original identities if a later rule matches them.
+  Assigned, moved/skipped, completed, billed, customized-task, and contract-linked
+  removals block the whole edit with a conflict list. Stale edit/generation
+  requests fail explicitly rather than applying an outdated rule.
+- Safety bounds: integer intervals 1-1200, at most 10,000 planned occurrences
+  and 100 effective-dated phases per agreement; unsafe financial totals fail
+  validation. Edits must follow the latest phase's effective date. New visits
+  are materialized by the existing Active-project planner/billing loaders.
+- No holiday/weekend shifting, multiple seasonal rules, open-ended agreements,
+  or new cancellation workflow in this milestone. Original recurrence dates
+  remain independent of moved/skipped visit dates.
+
+**Migration status:** The user applied and verified both
+[custom-recurrence-schema.sql](database/custom-recurrence-schema.sql) and
+[custom-recurrence-billing-schema.sql](database/custom-recurrence-billing-schema.sql)
+on local `centralHubTest` and Azure `overhead-testdb`, using
+[custom-recurrence.verify.sql](database/custom-recurrence.verify.sql).
+Apply and verify them in that order on any other target database. Azure
+application deployment and smoke checks remain unconfirmed. Version `0.2.2`
+has not yet been deployed.
+
+**Verification:** Local SQL integration tests passed for snapshot-preserving
+retirement/restoration, billed-visit conflicts, and recurring planner behavior.
+The production build and targeted lint/type-check passed. The user confirmed
+the local recurrence and invoice checks and reported the remaining main local
+checks were complete.
+
+### Session and table housekeeping
+
+- Avoid synchronous state updates in the initial account-session and table
+  pagination effects while retaining session loading and filter/sort pagination.
+- Share sortable/filterable table headers across finance and sales screens.
+- Remove an unused profile stub, unreferenced starter images, and unused state
+  and imports; address the related lint warnings.
 
 ## 0.2.1 - Prepared 2026-11-03
 

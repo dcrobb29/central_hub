@@ -7,7 +7,7 @@ import { Plus } from "lucide-react";
 import type { FormEvent } from "react";
 import type { Invoice, InvoiceProjectOption } from "@/app/lib/invoices";
 import { useFilterableTable, type TableColumn } from "@/app/lib/use-filterable-table";
-import { FilterableTableHeaderCell } from "@/app/components/filterable-table-header-cell";
+import { FilterableTableHeaders } from "@/app/components/filterable-table-header-cell";
 import Modal from "@/app/components/modal";
 import Link from "next/link";
 import { customerLabel, invoiceCustomerSnapshot, type Customer } from "@/app/lib/customer-fields";
@@ -212,12 +212,6 @@ export default function InvoiceTable({ className, invoices, projectOptions, cust
   const editingManagedInvoice = invoices.find((invoice) => invoice.id === editingInvoiceId)?.billingManaged ?? false;
   const table = useFilterableTable(invoices, COLUMNS, { searchableValue, compare: compareInvoices, initialPageSize: 50 });
   const {
-    columnFilters,
-    setColumnFilters,
-    sort,
-    toggleSort,
-    openFilter,
-    setOpenFilter,
     filterControlRoot,
     paginatedRows: paginatedInvoices,
     visibleRows: visibleInvoices,
@@ -395,21 +389,7 @@ export default function InvoiceTable({ className, invoices, projectOptions, cust
         <table className={className}>
           <thead>
             <tr>
-              {COLUMNS.map((column, index) => (
-                <FilterableTableHeaderCell
-                  key={column.key}
-                  column={column}
-                  idPrefix="invoice"
-                  alignPopoverRight={index >= COLUMNS.length - 2}
-                  sortDirection={sort?.key === column.key ? sort.direction : null}
-                  filterValue={columnFilters[column.key] ?? ""}
-                  isFilterOpen={openFilter === column.key}
-                  onToggleSort={() => toggleSort(column.key)}
-                  onToggleFilter={() => setOpenFilter((current) => current === column.key ? null : column.key)}
-                  onFilterChange={(value) => setColumnFilters((current) => ({ ...current, [column.key]: value }))}
-                  onClearFilter={() => setColumnFilters((current) => ({ ...current, [column.key]: "" }))}
-                />
-              ))}
+              <FilterableTableHeaders columns={COLUMNS} idPrefix="invoice" controls={table} />
               <th>Actions</th>
             </tr>
           </thead>

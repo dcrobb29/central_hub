@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 
 export type TableColumn<T> = {
   key: keyof T;
@@ -34,6 +34,21 @@ export function useFilterableTable<T>(
   const [currentPage, setCurrentPage] = useState<number>(1);
   const filterControlRoot = useRef<HTMLElement>(null);
 
+  function updateSearch(value: SetStateAction<string>) {
+    setSearch(value);
+    setCurrentPage(1);
+  }
+
+  function updateColumnFilters(value: SetStateAction<ColumnFilters<T>>) {
+    setColumnFilters(value);
+    setCurrentPage(1);
+  }
+
+  function updateSort(value: SetStateAction<SortState<T>>) {
+    setSort(value);
+    setCurrentPage(1);
+  }
+
   useEffect(() => {
     if (!openFilter) return;
     function dismissFilter(event: PointerEvent) {
@@ -51,11 +66,6 @@ export function useFilterableTable<T>(
       document.removeEventListener("keydown", dismissOnEscape);
     };
   }, [openFilter]);
-
-  // Reset to page 1 whenever search, filters, or sorting change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, columnFilters, sort]);
 
   const filteredRows = useMemo(() => {
     const trimmedSearch = search.trim().toLocaleLowerCase();
@@ -105,7 +115,7 @@ export function useFilterableTable<T>(
   }, [visibleRows, safePage, pageSize]);
 
   function toggleSort(key: keyof T) {
-    setSort((current) =>
+    updateSort((current) =>
       current?.key === key
         ? { key, direction: current.direction === "asc" ? "desc" : "asc" }
         : { key, direction: "asc" },
@@ -113,22 +123,21 @@ export function useFilterableTable<T>(
   }
 
   function clearFilters() {
-    setSearch("");
-    setColumnFilters({});
-    setSort(null);
+    updateSearch("");
+    updateColumnFilters({});
+    updateSort(null);
     setOpenFilter(null);
-    setCurrentPage(1);
   }
 
   const hasActiveFilters = Boolean(search) || Object.values(columnFilters).some(Boolean) || Boolean(sort);
 
   return {
     search,
-    setSearch,
+    setSearch: updateSearch,
     columnFilters,
-    setColumnFilters,
+    setColumnFilters: updateColumnFilters,
     sort,
-    setSort,
+    setSort: updateSort,
     toggleSort,
     openFilter,
     setOpenFilter,

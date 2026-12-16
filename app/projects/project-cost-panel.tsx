@@ -3,7 +3,7 @@ import DecimalInput from "@/app/components/decimal-input";
 
 import Link from "next/link";
 import { CirclePlus } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Modal from "@/app/components/modal";
 import BillSplitToggle from "@/app/components/bill-split-toggle";
@@ -69,13 +69,13 @@ export default function ProjectCostPanel({ project, costs, bills, financials, ca
     (bill) => bill.projectId === project.projectId || (bill.isSplit && bill.allocatedProjectIds.includes(project.projectId)),
   ), [bills, project.projectId]);
 
-  const billJobAmount = (bill: AllocationBill) => bill.isSplit
+  const billJobAmount = useCallback((bill: AllocationBill) => bill.isSplit
     ? money(costs.filter((cost) => cost.billId === bill.billId).reduce((sum, cost) => sum + cost.amount, 0))
-    : bill.amount ?? 0;
+    : bill.amount ?? 0, [costs]);
 
   const projectBillTotal = useMemo(() => {
     return money(attachedBills.reduce((sum, bill) => sum + billJobAmount(bill), 0));
-  }, [attachedBills, costs]);
+  }, [attachedBills, billJobAmount]);
 
   const hasInvalidBills = useMemo(() => attachedBills.some((bill) => bill.amount === null), [attachedBills]);
   const unallocated = money(projectBillTotal - totalAllocated);

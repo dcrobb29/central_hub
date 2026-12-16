@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState, useSyncExternalStore, type SubmitEvent } from "react";
 
 function subscribeToHashChange(callback: () => void) {
@@ -45,7 +46,7 @@ export default function VerifyEmailClient() {
   return <main className="loginShell">
     <div className="loginCard">
       <div className="loginHeader">
-        <img src="/logo2.png" alt="Overhead" className="loginLogo" />
+        <Image src="/logo2.png" width={69} height={52} alt="Overhead" className="loginLogo" />
         <h1 className="loginTitle">Verify your email</h1>
         <p className="loginSubtitle">{token ? "Set your password to verify this email address and finish creating your account." : "This verification link is missing or invalid."}</p>
       </div>

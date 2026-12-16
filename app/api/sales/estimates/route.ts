@@ -12,6 +12,8 @@ import { isEditableEstimateStatus } from "@/app/lib/estimate-status";
 import type { InitialAlternateInput } from "@/app/lib/contract-changes";
 import { isCalendarDate as validApprovalDate } from "@/app/lib/recurring-dates";
 import { RECURRENCE_FREQUENCIES, isCalendarDate, validateRecurringSchedule } from "@/app/lib/recurring-dates";
+import { createRecurrencePlan, recurrenceForecast, resolveRecurrencePlan } from "@/app/lib/recurrence";
+import { calculateEstimate } from "@/app/lib/estimate-pricing";
 import {
   createEstimate,
   getEstimateDetails,
@@ -68,8 +70,13 @@ export function parseEstimate(body: Record<string, unknown>): CreateEstimateInpu
   let recurrenceFrequency: RecurrenceFrequency = null;
   let expectedStartDate: string | null = null;
   let expectedEndDate: string | null = null;
+  let recurrencePlan: string | null = null;
   if (engagementType === "Service") {
-    validateRecurringSchedule(body.expectedStartDate, body.expectedEndDate, body.recurrenceFrequency);
+    if (body.recurrenceFrequency === "Custom") {
+      if (!isCalendarDate(body.expectedStartDate) || !isCalendarDate(body.expectedEndDate)) throw new Error("Choose valid start and end dates.");
+      recurrencePlan = JSON.stringify(createRecurrencePlan(body.expectedStartDate, body.expectedEndDate, body.recurrenceRule));
+    }
+    validateRecurringSchedule(body.expectedStartDate, body.expectedEndDate, body.recurrenceFrequency, recurrencePlan);
     const frequency = RECURRENCE_FREQUENCIES.find((candidate) => candidate === body.recurrenceFrequency);
     if (!frequency || !isCalendarDate(body.expectedStartDate) || !isCalendarDate(body.expectedEndDate)) {
       throw new Error("Choose a valid recurrence frequency");
@@ -151,6 +158,7 @@ export function parseEstimate(body: Record<string, unknown>): CreateEstimateInpu
     customerNotes,
     engagementType,
     recurrenceFrequency,
+    recurrencePlan,
     expectedStartDate,
     expectedEndDate,
     markupMode: body.markupMode,
@@ -162,6 +170,10 @@ export function parseEstimate(body: Record<string, unknown>): CreateEstimateInpu
     lines,
   };
   validateEstimateTotals(result);
+  if (engagementType === "Service") recurrenceForecast(
+    resolveRecurrencePlan(expectedStartDate, expectedEndDate, recurrenceFrequency, recurrencePlan),
+    calculateEstimate(result).quotedTotal,
+  );
   return result;
 }
 

@@ -13,7 +13,7 @@ import type {
 import type { LineType } from "@/app/lib/estimates";
 import type { MaterialWithLatestPrice } from "@/app/lib/materials";
 import { useFilterableTable, type TableColumn } from "@/app/lib/use-filterable-table";
-import { FilterableTableHeaderCell } from "@/app/components/filterable-table-header-cell";
+import { FilterableTableHeaders } from "@/app/components/filterable-table-header-cell";
 import Modal from "@/app/components/modal";
 import { WorkspaceHeading } from "@/app/components/workspace-ui";
 
@@ -70,20 +70,15 @@ export default function ScopeTemplateManager({
   const [catalogPickerIndex, setCatalogPickerIndex] = useState<number | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
 
+  const table = useFilterableTable(scopeTemplates, COLUMNS, { searchableValue, compare: compareTemplates });
   const {
     search,
     setSearch,
-    columnFilters,
-    setColumnFilters,
-    sort,
-    toggleSort,
-    openFilter,
-    setOpenFilter,
     filterControlRoot,
     visibleRows: visibleTemplates,
     clearFilters,
     hasActiveFilters,
-  } = useFilterableTable(scopeTemplates, COLUMNS, { searchableValue, compare: compareTemplates });
+  } = table;
 
   function resetForm() {
     setTemplateName("");
@@ -233,21 +228,7 @@ export default function ScopeTemplateManager({
         <table className="invoiceTable salesEstimateTable">
           <thead>
             <tr>
-              {COLUMNS.map((column, index) => (
-                <FilterableTableHeaderCell
-                  key={column.key}
-                  column={column}
-                  idPrefix="scopeTemplate"
-                  alignPopoverRight={index >= COLUMNS.length - 2}
-                  sortDirection={sort?.key === column.key ? sort.direction : null}
-                  filterValue={columnFilters[column.key] ?? ""}
-                  isFilterOpen={openFilter === column.key}
-                  onToggleSort={() => toggleSort(column.key)}
-                  onToggleFilter={() => setOpenFilter((current) => current === column.key ? null : column.key)}
-                  onFilterChange={(value) => setColumnFilters((current) => ({ ...current, [column.key]: value }))}
-                  onClearFilter={() => setColumnFilters((current) => ({ ...current, [column.key]: "" }))}
-                />
-              ))}
+              <FilterableTableHeaders columns={COLUMNS} idPrefix="scopeTemplate" controls={table} />
               <th>Actions</th>
             </tr>
           </thead>

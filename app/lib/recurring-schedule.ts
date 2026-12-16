@@ -9,21 +9,29 @@ export async function ensureRecurringVisits(
   frequency: RecurringFrequency,
   rangeStart = startDate,
   rangeEnd = endDate,
+  stored?: string | null,
 ): Promise<void> {
-  const dates = getRecurringDates(startDate, endDate, frequency, rangeStart, rangeEnd);
+  const dates = getRecurringDates(startDate, endDate, frequency, rangeStart, rangeEnd, stored);
   if (dates.length === 0) return;
   await transaction.request()
     .input("projectId", sql.Int, projectId)
     .input("dates", sql.NVarChar(sql.MAX), JSON.stringify(dates))
+    .input("plan", sql.NVarChar(sql.MAX), stored ?? null)
     .query(`
       DECLARE @datesToSchedule TABLE (RecurrenceDate date PRIMARY KEY);
       INSERT INTO @datesToSchedule SELECT CONVERT(date, [value]) FROM OPENJSON(@dates);
 
       -- Serialize per project, including adoption of previously manual visits.
-      DECLARE @status varchar(24);
-      SELECT @status = ProjectStatus FROM dbo.Projects WITH (UPDLOCK, HOLDLOCK) WHERE ProjectID = @projectId;
+      DECLARE @status varchar(24), @currentPlan nvarchar(max);
+      SELECT @status = ProjectStatus, @currentPlan = RecurrencePlan FROM dbo.Projects WITH (UPDLOCK, HOLDLOCK) WHERE ProjectID = @projectId;
       -- Status may change between the planner's project query and this lock.
       IF @status IS NULL OR @status <> 'Active' RETURN;
+      IF ISNULL(@currentPlan, '') <> ISNULL(@plan, '')
+        THROW 51341, 'The recurrence changed while loading. Reload and retry.', 1;
+
+      UPDATE v SET Status = 'Scheduled', RecurrenceRetired = 0
+      FROM dbo.ServiceVisits v JOIN @datesToSchedule d ON d.RecurrenceDate = v.RecurrenceDate
+      WHERE v.ProjectID = @projectId AND v.RecurrenceRetired = 1;
 
       UPDATE v SET RecurrenceDate = d.RecurrenceDate
       FROM @datesToSchedule d

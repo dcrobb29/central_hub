@@ -167,6 +167,7 @@ CREATE TABLE [dbo].[Projects](
 	[ProjectManagerID] [int] NULL,
 	[EngagementType] [varchar](16) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[RecurrenceFrequency] [varchar](16) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	[RecurrencePlan] [nvarchar](max) NULL,
 	[RouteID] [int] NULL,
 	[ExpectedStartDate] [date] NULL,
 	[ExpectedEndDate] [date] NULL,
@@ -518,6 +519,7 @@ CREATE TABLE [dbo].[Estimates](
 	[ShowScopesOfWork] [bit] NOT NULL,
 	[EngagementType] [varchar](16) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[RecurrenceFrequency] [varchar](16) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	[RecurrencePlan] [nvarchar](max) NULL,
 	[ExpectedStartDate] [date] NULL,
 	[ExpectedEndDate] [date] NULL,
 	[InternalNotes] [nvarchar](4000) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
@@ -2825,7 +2827,7 @@ ALTER TABLE [dbo].[Estimates]  WITH CHECK ADD  CONSTRAINT [CK_Estimates_Engageme
 GO
 ALTER TABLE [dbo].[Estimates] CHECK CONSTRAINT [CK_Estimates_EngagementType]
 GO
-ALTER TABLE [dbo].[Estimates]  WITH CHECK ADD  CONSTRAINT [CK_Estimates_RecurrenceFrequency] CHECK  (([RecurrenceFrequency] IS NULL OR ([RecurrenceFrequency]='Annually' OR [RecurrenceFrequency]='SemiAnnually' OR [RecurrenceFrequency]='Quarterly' OR [RecurrenceFrequency]='Monthly' OR [RecurrenceFrequency]='Biweekly' OR [RecurrenceFrequency]='Weekly')))
+ALTER TABLE [dbo].[Estimates]  WITH CHECK ADD  CONSTRAINT [CK_Estimates_RecurrenceFrequency] CHECK  (([RecurrenceFrequency] IS NULL OR ([RecurrenceFrequency]='Custom' OR [RecurrenceFrequency]='Annually' OR [RecurrenceFrequency]='SemiAnnually' OR [RecurrenceFrequency]='Quarterly' OR [RecurrenceFrequency]='Monthly' OR [RecurrenceFrequency]='Biweekly' OR [RecurrenceFrequency]='Weekly')))
 GO
 ALTER TABLE [dbo].[Estimates] CHECK CONSTRAINT [CK_Estimates_RecurrenceFrequency]
 GO
@@ -2939,7 +2941,7 @@ ALTER TABLE [dbo].[Projects]  WITH CHECK ADD  CONSTRAINT [CK_Projects_ProjectSta
 GO
 ALTER TABLE [dbo].[Projects] CHECK CONSTRAINT [CK_Projects_ProjectStatus]
 GO
-ALTER TABLE [dbo].[Projects]  WITH CHECK ADD  CONSTRAINT [CK_Projects_RecurrenceFrequency] CHECK  (([RecurrenceFrequency] IS NULL OR ([RecurrenceFrequency]='Annually' OR [RecurrenceFrequency]='SemiAnnually' OR [RecurrenceFrequency]='Quarterly' OR [RecurrenceFrequency]='Monthly' OR [RecurrenceFrequency]='Biweekly' OR [RecurrenceFrequency]='Weekly')))
+ALTER TABLE [dbo].[Projects]  WITH CHECK ADD  CONSTRAINT [CK_Projects_RecurrenceFrequency] CHECK  (([RecurrenceFrequency] IS NULL OR ([RecurrenceFrequency]='Custom' OR [RecurrenceFrequency]='Annually' OR [RecurrenceFrequency]='SemiAnnually' OR [RecurrenceFrequency]='Quarterly' OR [RecurrenceFrequency]='Monthly' OR [RecurrenceFrequency]='Biweekly' OR [RecurrenceFrequency]='Weekly')))
 GO
 ALTER TABLE [dbo].[Projects] CHECK CONSTRAINT [CK_Projects_RecurrenceFrequency]
 GO
@@ -3840,6 +3842,23 @@ CREATE   TRIGGER [dbo].[TR_UnitsOfMeasurement_OrganizationImmutable] ON [dbo].[U
       END;
 GO
 ALTER TABLE [dbo].[UnitsOfMeasurement] ENABLE TRIGGER [TR_UnitsOfMeasurement_OrganizationImmutable]
+GO
+ALTER TABLE dbo.Estimates WITH CHECK ADD CONSTRAINT CK_Estimates_RecurrencePlan
+CHECK ((RecurrencePlan IS NULL OR ISJSON(RecurrencePlan)=1)
+  AND (RecurrenceFrequency<>'Custom' OR RecurrencePlan IS NOT NULL));
+GO
+ALTER TABLE dbo.Projects WITH CHECK ADD CONSTRAINT CK_Projects_RecurrencePlan
+CHECK ((RecurrencePlan IS NULL OR ISJSON(RecurrencePlan)=1)
+  AND (RecurrenceFrequency<>'Custom' OR RecurrencePlan IS NOT NULL));
+GO
+CREATE TRIGGER dbo.TR_Projects_CompletedRecurrenceReadOnly ON dbo.Projects AFTER UPDATE AS
+BEGIN
+  SET NOCOUNT ON;
+  IF EXISTS (
+    SELECT 1 FROM inserted i JOIN deleted d ON d.ProjectID=i.ProjectID
+    WHERE d.ProjectStatus='Complete' AND ISNULL(i.RecurrencePlan,N'')<>ISNULL(d.RecurrencePlan,N'')
+  ) THROW 51343, 'Completed project recurrence is read-only.', 1;
+END;
 GO
 EXEC sys.sp_addextendedproperty @name=N'ContosoPermissionsSeeded', @value=N'Owner bootstrap only' , @level0type=N'SCHEMA',@level0name=N'dbo', @level1type=N'TABLE',@level1name=N'AccessRolePermissions'
 GO

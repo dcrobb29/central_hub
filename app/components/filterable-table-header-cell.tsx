@@ -1,14 +1,32 @@
 "use client";
 
 import { Filter } from "lucide-react";
-import type { TableColumn } from "@/app/lib/use-filterable-table";
+import type { TableColumn, useFilterableTable } from "@/app/lib/use-filterable-table";
 
-/**
- * Sortable + filterable <th> content shared by every table that uses
- * useFilterableTable. Renders a sort toggle button and a filter popover
- * with a per-column search input.
- */
-export function FilterableTableHeaderCell<T>({
+export function FilterableTableHeaders<T>({ columns, idPrefix, controls }: {
+  columns: TableColumn<T>[];
+  idPrefix: string;
+  controls: Pick<ReturnType<typeof useFilterableTable<T>>, "sort" | "columnFilters" | "openFilter" | "toggleSort" | "setOpenFilter" | "setColumnFilters">;
+}) {
+  const { sort, columnFilters, openFilter, toggleSort, setOpenFilter, setColumnFilters } = controls;
+  return columns.map((column, index) => (
+    <FilterableTableHeaderCell
+      key={String(column.key)}
+      column={column}
+      idPrefix={idPrefix}
+      alignPopoverRight={index >= columns.length - 2}
+      sortDirection={sort?.key === column.key ? sort.direction : null}
+      filterValue={columnFilters[column.key] ?? ""}
+      isFilterOpen={openFilter === column.key}
+      onToggleSort={() => toggleSort(column.key)}
+      onToggleFilter={() => setOpenFilter((current) => current === column.key ? null : column.key)}
+      onFilterChange={(value) => setColumnFilters((current) => ({ ...current, [column.key]: value }))}
+      onClearFilter={() => setColumnFilters((current) => ({ ...current, [column.key]: "" }))}
+    />
+  ));
+}
+
+function FilterableTableHeaderCell<T>({
   column,
   idPrefix,
   alignPopoverRight,

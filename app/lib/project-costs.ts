@@ -167,6 +167,100 @@ export async function saveProjectBillCost(input: ProjectCostInput, costId: numbe
   }
 }
 
+export async function saveProjectBillCostsBatch(inputs: ProjectCostInput[], organizationId: number): Promise<number> {
+  if (inputs.length === 0 || inputs.length > 50) throw new ProjectCostError("Enter between 1 and 50 cost rows.");
+  const { projectId, billId } = inputs[0];
+  if (inputs.some((input) => input.projectId !== projectId || input.billId !== billId)) {
+    throw new ProjectCostError("A quick-entry batch must use one project and one supplier bill.");
+  }
+  const rows = inputs.map((input) => ({ ...input, amount: actualCostTotal(input) }));
+  const batchCents = rows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const project = await transaction.request().input("projectId", sql.Int, projectId)
+      .input("organizationId", sql.Int, organizationId)
+      .query<{ ProjectStatus: string }>("SELECT ProjectStatus FROM dbo.Projects WITH (UPDLOCK,HOLDLOCK) WHERE ProjectID=@projectId AND OrganizationID=@organizationId");
+    if (!project.recordset[0]) throw new ProjectCostError("The project no longer exists");
+    if (project.recordset[0].ProjectStatus === "Complete") throw new ProjectCostError(COMPLETED_PROJECT_MESSAGE);
+
+    const bill = await transaction.request().input("billId", sql.NChar(10), billId)
+      .input("organizationId", sql.Int, organizationId)
+      .query<{ projectId: number | null; isSplit: boolean; amount: number | null }>(`
+        SELECT ProjectID AS projectId,IsSplit AS isSplit,
+          TRY_CONVERT(decimal(19,2),NULLIF(REPLACE(REPLACE(RTRIM([Bill Amount]),'$',''),',',''),'')) AS amount
+        FROM dbo.Bills WITH (UPDLOCK,HOLDLOCK) WHERE id=@billId AND OrganizationID=@organizationId
+      `);
+    const selectedBill = bill.recordset[0];
+    if (!selectedBill) throw new ProjectCostError("The selected bill no longer exists");
+    if (!selectedBill.isSplit && selectedBill.projectId !== null && selectedBill.projectId !== projectId) {
+      throw new ProjectBillAssignmentError("This bill is already assigned to another job. Choose an unassigned bill or one attached to this job.");
+    }
+    if (selectedBill.amount === null || selectedBill.amount <= 0) throw new ProjectCostError("This bill must have a valid positive total before allocating costs");
+
+    const lineIds = [...new Set(inputs.flatMap((input) => input.estimateLineItemId === null ? [] : [input.estimateLineItemId]))];
+    if (lineIds.length > 0) {
+      const validLines = await transaction.request().input("projectId", sql.Int, projectId)
+        .input("lineIds", sql.NVarChar(sql.MAX), JSON.stringify(lineIds))
+        .query<{ count: number }>(`
+          SELECT COUNT(DISTINCT li.EstimateLineItemID) AS count
+          FROM dbo.EffectiveProjectEstimateLines li
+          WHERE li.ProjectID=@projectId
+            AND li.EstimateLineItemID IN (SELECT CONVERT(int,[value]) FROM OPENJSON(@lineIds))
+        `);
+      if (validLines.recordset[0].count !== lineIds.length) {
+        throw new ProjectCostError("Choose a line from this project's accepted estimate");
+      }
+    }
+
+    const allocated = await transaction.request().input("billId", sql.NChar(10), billId)
+      .input("organizationId", sql.Int, organizationId)
+      .query<{ amount: number }>(`
+        SELECT COALESCE(SUM(Amount),0) AS amount FROM dbo.ProjectBillCosts WITH (UPDLOCK,HOLDLOCK)
+        WHERE BillID=@billId AND IsActive=1 AND OrganizationID=@organizationId
+      `);
+    if (Math.round(allocated.recordset[0].amount * 100) + batchCents > Math.round(selectedBill.amount * 100)) {
+      throw new ProjectCostError("These costs exceed the bill total. Reduce the allocation or correct the bill in Finances.");
+    }
+
+    if (!selectedBill.isSplit && selectedBill.projectId === null) {
+      await transaction.request().input("billId", sql.NChar(10), billId).input("projectId", sql.Int, projectId)
+        .input("organizationId", sql.Int, organizationId)
+        .query("UPDATE dbo.Bills SET ProjectID=@projectId WHERE id=@billId AND ProjectID IS NULL AND OrganizationID=@organizationId");
+    }
+
+    const inserted = await transaction.request().input("projectId", sql.Int, projectId)
+      .input("billId", sql.NChar(10), billId).input("organizationId", sql.Int, organizationId)
+      .input("rows", sql.NVarChar(sql.MAX), JSON.stringify(rows))
+      .query(`
+        INSERT INTO dbo.ProjectBillCosts
+          (ProjectID,BillID,EstimateLineItemID,Description,CostDate,Quantity,UnitName,UnitCost,FreightAmount,TaxAmount,Amount,OrganizationID)
+        SELECT @projectId,@billId,j.estimateLineItemId,j.description,j.costDate,j.quantity,j.unitName,j.unitCost,
+          j.freightAmount,j.taxAmount,j.amount,p.OrganizationID
+        FROM OPENJSON(@rows) WITH (
+          estimateLineItemId int '$.estimateLineItemId',
+          description nvarchar(300) '$.description',
+          costDate date '$.costDate',
+          quantity decimal(19,4) '$.quantity',
+          unitName nvarchar(30) '$.unitName',
+          unitCost decimal(19,4) '$.unitCost',
+          freightAmount decimal(19,2) '$.freightAmount',
+          taxAmount decimal(19,2) '$.taxAmount',
+          amount decimal(19,2) '$.amount'
+        ) j
+        JOIN dbo.Projects p ON p.ProjectID=@projectId AND p.OrganizationID=@organizationId;
+      `);
+    if (inserted.rowsAffected[0] !== rows.length) throw new ProjectCostError("Unable to save every cost row.");
+    await transaction.commit();
+    return rows.length;
+  } catch (error) {
+    await rollbackIfActive(transaction);
+    throw error;
+  }
+}
+
 export async function removeProjectBillCost(projectId: number, costId: number, organizationId: number): Promise<void> {
   const pool = await getPool();
   const transaction = new sql.Transaction(pool);

@@ -3,7 +3,7 @@ import DecimalInput from "@/app/components/decimal-input";
 
 import Link from "next/link";
 import { CirclePlus } from "lucide-react";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Modal from "@/app/components/modal";
 import BillSplitToggle from "@/app/components/bill-split-toggle";
@@ -33,6 +33,19 @@ type CostDraft = {
   taxAmount: string;
 };
 
+type QuickCostDraft = {
+  rowId: string;
+  estimateLineItemId: string;
+  description: string;
+  quantity: string;
+  unitName: string;
+  unitCost: string;
+  freightAmount: string;
+  taxAmount: string;
+};
+
+const QUICK_ENTRY_ROW_LIMIT = 50;
+
 async function costAction(body: Record<string, unknown>) {
   const response = await fetch("/api/projects/costs", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -52,10 +65,122 @@ export default function ProjectCostPanel({ project, costs, bills, financials, ca
   const readOnly = project.projectStatus === "Complete" || !canEdit;
   const [draft, setDraft] = useState<CostDraft | null>(null);
   const [billPickerOpen, setBillPickerOpen] = useState(false);
+  const [quickEntryOpen, setQuickEntryOpen] = useState(false);
+  const [quickBillPickerOpen, setQuickBillPickerOpen] = useState(false);
+  const [quickBill, setQuickBill] = useState<AllocationBill | null>(null);
+  const [quickCostDate, setQuickCostDate] = useState("");
+  const [quickRows, setQuickRows] = useState<QuickCostDraft[]>([]);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const nextQuickRowId = useRef(0);
+  const pendingQuickFocus = useRef<string | null>(null);
   const [referenceLine, setReferenceLine] = useState<ProjectScopeLine | null>(null);
-  const [showFinancialDetails, setShowFinancialDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  function createQuickRow(defaults?: Pick<QuickCostDraft, "estimateLineItemId" | "unitName">): QuickCostDraft {
+    return {
+      rowId: `quick-cost-${++nextQuickRowId.current}`,
+      estimateLineItemId: defaults?.estimateLineItemId ?? "",
+      description: "",
+      quantity: "",
+      unitName: defaults?.unitName ?? "",
+      unitCost: "",
+      freightAmount: "0",
+      taxAmount: "0",
+    };
+  }
+
+  function openQuickEntry() {
+    setQuickBill(null);
+    setQuickCostDate("");
+    setQuickRows([createQuickRow()]);
+    setQuickError(null);
+    setQuickEntryOpen(true);
+  }
+
+  function addQuickRow() {
+    const previous = quickRows[quickRows.length - 1];
+    const row = createQuickRow(previous ? {
+      estimateLineItemId: previous.estimateLineItemId,
+      unitName: previous.unitName,
+    } : undefined);
+    pendingQuickFocus.current = row.rowId;
+    setQuickRows((current) => [...current, row]);
+  }
+
+  function updateQuickRow(rowId: string, patch: Partial<QuickCostDraft>) {
+    setQuickRows((current) => current.map((row) => row.rowId === rowId ? { ...row, ...patch } : row));
+    setQuickError(null);
+  }
+
+  function closeQuickEntry() {
+    if (quickBusy) return;
+    setQuickEntryOpen(false);
+    setQuickBillPickerOpen(false);
+    setQuickError(null);
+  }
+
+  const quickBillIssue = quickBill ? billSelectionIssue(quickBill, project.projectId) : null;
+  const quickBillAvailable = quickBill ? billBalanceForRow(quickBill) : null;
+  const quickRowAmounts = quickRows.map((row) => {
+    if (!row.quantity || !row.unitCost) return null;
+    const amount = actualCostTotal({
+      quantity: Number(row.quantity),
+      unitCost: Number(row.unitCost),
+      freightAmount: Number(row.freightAmount),
+      taxAmount: Number(row.taxAmount),
+    });
+    return Number.isFinite(amount) && amount > 0 ? amount : null;
+  });
+  const quickTotal = quickRowAmounts.every((amount) => amount !== null)
+    ? money(quickRowAmounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0))
+    : null;
+
+  async function saveQuickCosts(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!quickBill) { setQuickError("Choose a supplier bill first."); return; }
+    if (quickBillIssue) { setQuickError(quickBillIssue); return; }
+    if (!quickCostDate || quickRows.some((row) => !row.description.trim() || !row.quantity || !row.unitName.trim() || !row.unitCost)) {
+      setQuickError("Complete the required fields in every cost row.");
+      return;
+    }
+    if (quickTotal === null || quickTotal <= 0) { setQuickError("Enter a positive total for every cost row."); return; }
+    if (quickBillAvailable !== null && quickTotal > quickBillAvailable) {
+      setQuickError("These cost rows exceed the bill's remaining balance.");
+      return;
+    }
+    if (quickRows.length > QUICK_ENTRY_ROW_LIMIT) {
+      setQuickError(`Enter no more than ${QUICK_ENTRY_ROW_LIMIT} cost rows at a time.`);
+      return;
+    }
+    setQuickBusy(true);
+    setQuickError(null);
+    try {
+      await costAction({
+        action: "save-batch",
+        projectId: project.projectId,
+        billId: quickBill.billId,
+        rows: quickRows.map((row) => ({
+          estimateLineItemId: row.estimateLineItemId ? Number(row.estimateLineItemId) : null,
+          description: row.description,
+          costDate: quickCostDate,
+          quantity: Number(row.quantity),
+          unitName: row.unitName,
+          unitCost: Number(row.unitCost),
+          freightAmount: Number(row.freightAmount),
+          taxAmount: Number(row.taxAmount),
+        })),
+      });
+      setQuickEntryOpen(false);
+      setQuickBill(null);
+      setQuickRows([]);
+      router.refresh();
+    } catch (saveError) {
+      setQuickError(saveError instanceof Error ? saveError.message : "Unable to save these costs");
+    } finally {
+      setQuickBusy(false);
+    }
+  }
   const pricing = useMemo(() => calculateEstimate({
     markupMode: "perLine", estimateMarkupPercent: 0, roundingIncrement: 0,
     taxPercent: project.taxPercent, lines: project.lines,
@@ -179,10 +304,8 @@ export default function ProjectCostPanel({ project, costs, bills, financials, ca
     <section className="projectCostPanel">
       {readOnly && <p className="projectCostHint" role="status">{project.projectStatus === "Complete" ? "Complete job: all data is read-only. Change the job status to Active to reopen it." : "Your organization role permits viewing costs, not editing them."}</p>}
       <div className="projectActualCostToolbar">
-        {/* <strong>Invoiced cost tracking</strong> */}
-        <button type="button" className="estimateTextAction" aria-expanded={showFinancialDetails} onClick={() => setShowFinancialDetails(!showFinancialDetails)}>
-          {/* {showFinancialDetails ? "Hide financial details" : "Show financial details"} */}
-        </button>
+        <span>Enter multiple allocations against one supplier bill in a single save.</span>
+        {!readOnly && <button type="button" className="estimateTextAction" onClick={openQuickEntry}>Quick add costs</button>}
       </div>
       <div className="projectCostSummary" aria-label="Project financial actuals">
        <div><span>Estimated costs</span><strong>{dollars(pricing.landedCostTotal)}</strong></div>
@@ -285,6 +408,91 @@ export default function ProjectCostPanel({ project, costs, bills, financials, ca
           <tbody><tr><td>{quantity.format(referenceLine.quantity)} {referenceLine.unitName}</td><td>{unitPrice.format(referenceLine.unitCost)}</td><td>{dollars(referencePricing.freightAmount)}</td>
             <td>{dollars(referencePricing.taxAmount)}</td><td>{referenceLine.lineMarkupPercent}%</td><td>{dollars(referencePricing.landedCost)}</td></tr></tbody>
         </table></div>
+      </Modal>}
+      {quickEntryOpen && !readOnly && <Modal titleId={`projectCostQuickTitle-${project.projectId}`} title="Quick add project costs" eyebrow="ONE SUPPLIER BILL · MULTIPLE COST LINES"
+        onClose={closeQuickEntry} closeDisabled={quickBusy} closeLabel="Close quick cost entry" className="projectCostQuickModal">
+        <form onSubmit={(event) => void saveQuickCosts(event)}>
+          <div className="financeImportFields">
+            <div className="financeImportField"><span>Supplier bill *</span>
+              <button type="button" className="financeImportCancel" disabled={quickBusy} onClick={() => setQuickBillPickerOpen(true)}>
+                {quickBill ? `Change bill: ${quickBill.billNo} (${quickBill.billId})` : "Find supplier bill"}
+              </button>
+              {quickBill && <small>{quickBill.companyName ?? "Vendor unspecified"} · {quickBill.billDate}</small>}
+            </div>
+            <label className="financeImportField">Cost date for these rows *
+              <input type="date" required value={quickCostDate} onChange={(event) => { setQuickCostDate(event.target.value); setQuickError(null); }} />
+            </label>
+          </div>
+          {quickBillIssue && <p className="financeImportError" role="alert">{quickBillIssue}</p>}
+          {quickBill && quickBillAvailable !== null && <p className="projectCostHint">
+            Available on this bill: <strong>{dollars(quickBillAvailable)}</strong>
+            {quickTotal !== null && <> · Remaining after these rows: <strong>{dollars(money(quickBillAvailable - quickTotal))}</strong></>}
+          </p>}
+          <div className="projectCostQuickTableWrapper" role="region" aria-label="Quick cost entry rows" tabIndex={0}>
+            <table className="invoiceTable projectCostQuickTable">
+              <thead><tr><th>Destination</th><th>Description *</th><th>Quantity *</th><th>Unit *</th><th>Unit cost *</th><th>Freight</th><th>Tax</th><th>Line total</th><th>Action</th></tr></thead>
+              <tbody>{quickRows.map((row, rowIndex) => {
+                const amount = quickRowAmounts[rowIndex];
+                return <tr key={row.rowId}>
+                  <td><select aria-label="Cost destination" value={row.estimateLineItemId} disabled={quickBusy}
+                    ref={(element) => {
+                      if (element && pendingQuickFocus.current === row.rowId) {
+                        element.focus();
+                        pendingQuickFocus.current = null;
+                      }
+                    }}
+                    onChange={(event) => updateQuickRow(row.rowId, { estimateLineItemId: event.target.value })}>
+                    <option value="">Out of scope</option>
+                    {project.lines.map((line) => <option key={line.estimateLineItemId} value={line.estimateLineItemId}>
+                      {line.scopeName ? `${line.scopeName}: ` : ""}{line.description}
+                    </option>)}
+                  </select></td>
+                  <td><input aria-label="Cost description" required maxLength={300} value={row.description} disabled={quickBusy}
+                    onChange={(event) => updateQuickRow(row.rowId, { description: event.target.value })} /></td>
+                  <td><DecimalInput aria-label="Cost quantity" places={4} required min="0.0001" max="1000000" value={row.quantity} disabled={quickBusy}
+                    onChange={(event) => updateQuickRow(row.rowId, { quantity: event.target.value })} /></td>
+                  <td><input aria-label="Cost unit" required maxLength={30} value={row.unitName} disabled={quickBusy}
+                    onChange={(event) => updateQuickRow(row.rowId, { unitName: event.target.value })} /></td>
+                  <td><DecimalInput aria-label="Cost unit price" currency required min="0" max="1000000" value={row.unitCost} disabled={quickBusy}
+                    onChange={(event) => updateQuickRow(row.rowId, { unitCost: event.target.value })} /></td>
+                  <td><DecimalInput aria-label="Cost freight" currency required min="0" max="1000000" value={row.freightAmount} disabled={quickBusy}
+                    onChange={(event) => updateQuickRow(row.rowId, { freightAmount: event.target.value })} /></td>
+                  <td><DecimalInput aria-label="Cost tax" currency required min="0" max="1000000" value={row.taxAmount} disabled={quickBusy}
+                    onChange={(event) => updateQuickRow(row.rowId, { taxAmount: event.target.value })} /></td>
+                  <td>{amount === null ? "—" : dollars(amount)}</td>
+                  <td><button type="button" className="estimateDangerAction" disabled={quickBusy || quickRows.length === 1}
+                    aria-label={`Remove cost row ${rowIndex + 1}`}
+                    onClick={() => { setQuickRows((current) => current.filter((item) => item.rowId !== row.rowId)); setQuickError(null); }}>
+                    Remove
+                  </button></td>
+                </tr>;
+              })}</tbody>
+              <tfoot><tr><th colSpan={7} scope="row">Batch total</th><td colSpan={2}>{quickTotal === null ? "Complete each row" : dollars(quickTotal)}</td></tr></tfoot>
+            </table>
+          </div>
+          <p className="projectCostHint">Freight and tax are per allocation row. Enter only the amount belonging to each cost line; do not repeat the bill&apos;s full freight or tax on every row. Each row is assigned to the chosen destination independently.</p>
+          {quickTotal !== null && quickBillAvailable !== null && quickTotal > quickBillAvailable &&
+            <p className="financeImportError" role="alert">These cost rows exceed the bill&apos;s remaining balance.</p>}
+          {quickError && <p className="financeImportError" role="alert">{quickError}</p>}
+          <div className="financeImportActions projectCostQuickActions">
+            <button type="button" className="financeImportCancel" disabled={quickBusy || quickRows.length >= QUICK_ENTRY_ROW_LIMIT} onClick={addQuickRow}
+              aria-label="Add another cost row">Add another row</button>
+            <span>{quickRows.length} / {QUICK_ENTRY_ROW_LIMIT} rows</span>
+            <button type="button" className="financeImportCancel" disabled={quickBusy} onClick={closeQuickEntry}>Cancel</button>
+            <button type="submit" className="financeImportSubmit" disabled={quickBusy || !quickBill || quickBillIssue !== null ||
+              !quickCostDate || quickRows.length === 0 || quickRows.some((row) => !row.description.trim() || !row.quantity || !row.unitName.trim() || !row.unitCost) ||
+              quickTotal === null || (quickBillAvailable !== null && quickTotal > quickBillAvailable)}>
+              {quickBusy ? "Saving..." : `Save ${quickRows.length} cost ${quickRows.length === 1 ? "row" : "rows"}`}
+            </button>
+          </div>
+        </form>
+        {quickBillPickerOpen && <SupplierBillPicker bills={bills} projectId={project.projectId}
+          onClose={() => setQuickBillPickerOpen(false)} onSelect={(bill) => {
+            setQuickBill(bill);
+            setQuickCostDate(bill.billDate);
+            setQuickBillPickerOpen(false);
+            setQuickError(null);
+          }} />}
       </Modal>}
       {draft && !readOnly && <Modal titleId={`projectCostTitle-${project.projectId}`} title={draft.costId === null ? "Add actual cost" : "Edit / reallocate actual cost"} eyebrow="PROJECT ACTUALS" onClose={() => { if (!busy) { setDraft(null); setError(null); } }} closeDisabled={busy} closeLabel="Close actual cost form">
         <form onSubmit={(event) => void save(event)}>

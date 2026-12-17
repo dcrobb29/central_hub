@@ -1678,6 +1678,14 @@ Add actual-cost rows beneath accepted
 estimate lines or under **Unexpected / Out-of-scope costs**. Each row requires a
 bill, description, cost date, quantity, unit, actual unit cost, freight amount, and
 manually entered tax amount. Scopes and estimate lines are collapsed by default.
+For repeated entries from one receipt, choose **Quick add costs** above the project
+financial summary. Select one supplier bill and enter up to 50 allocation rows in
+a keyboard-friendly table; its date pre-fills the shared cost date, and each row
+can be assigned to a different estimate line or to out-of-scope costs. Adding a
+row carries forward the previous row's destination and unit. The table shows row
+totals, the batch total, and the bill balance; the entire batch saves in one
+transaction or not at all. Freight and tax are entered per allocation row, not
+repeated as full-bill amounts. The existing single-row form remains available.
 **Unexpected / Out-of-scope costs** is also a collapsed accordion on every job,
 even before any unexpected costs are recorded. Its parent shows the actual-cost
 total and row count; expand it to see billed rows and **Add an unexpected cost**.
@@ -1691,8 +1699,8 @@ parent row (or focus it and press Enter/Space) to reveal only its actual-cost ro
 and **Add actual cost** button. Each line expands independently without toggling
 the enclosing project. The parent shows actual cost, remaining cost budget, and
 remaining matching-unit quantity. **Estimate reference** opens the original
-baseline in a modal without expanding the line. **Show financial details** toggles
-estimated project/scope totals and revenue inline; these are hidden by default.
+baseline in a modal without expanding the line. Project and scope financial
+totals are displayed inline.
 This view is for supplier-billed materials, subcontracts, and rentals, not in-house
 labor/equipment. Labor/equipment estimate lines remain available until a sourcing
 classification distinguishes subcontract/rental work from in-house resources.

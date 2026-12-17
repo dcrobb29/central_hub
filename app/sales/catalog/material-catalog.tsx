@@ -168,12 +168,12 @@ export default function MaterialCatalog({ materials }: { materials: MaterialWith
         tip="Prices are recorded over time, never overwritten, so you can see how old the last quote is when pulling an item into an estimate."
         actions={<>
         <label className="invoiceSearchLabel">
-          Search materials
+          {/* Search materials */}
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search every column"
+            placeholder="Search Material Templates"
             className="invoiceSearchInput"
           />
         </label>

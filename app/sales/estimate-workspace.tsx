@@ -848,12 +848,12 @@ export default function EstimateWorkspace({ estimates, unitPresets, canEdit = tr
 
       <div className="invoiceTableTools">
         <label className="invoiceSearchLabel">
-          Search estimates
+          {/* Search estimates */}
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search every column"
+            placeholder="Search Estimates"
             className="invoiceSearchInput"
           />
         </label>

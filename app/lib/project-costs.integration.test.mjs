@@ -10,7 +10,9 @@ let facade;
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.startsWith("@/app/lib/")) return nextResolve(new URL(`./${specifier.slice("@/app/lib/".length)}.ts`, import.meta.url).href, context);
-    if (specifier === "./validation") return nextResolve(new URL("./validation.ts", import.meta.url).href, context);
+    if (specifier.startsWith("./") && !/\.[^/]+$/.test(specifier) && context.parentURL?.includes("/app/lib/")) {
+      return nextResolve(new URL(`${specifier}.ts`, context.parentURL).href, context);
+    }
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
@@ -24,6 +26,15 @@ registerHooks({
 
 async function fixture(run) {
   nextEnv.loadEnvConfig(process.cwd());
+  globalThis.projectCostTestDb = {
+    getPool: async () => facade,
+    sql: { ...sql, Transaction: class { constructor() { return facade; } } },
+  };
+  libraries ??= {
+    costs: await import("./project-costs.ts"),
+    projects: await import("./projects.ts"),
+    bills: await import("./bills.ts"),
+  };
   const pool = await new sql.ConnectionPool({
     server: process.env.DB_SERVER, port: Number(process.env.DB_PORT || 1433),
     database: process.env.DB_NAME, user: process.env.DB_USER, password: process.env.DB_PASSWORD,
@@ -34,15 +45,6 @@ async function fixture(run) {
   tx.on("rollback", () => { rolledBack = true; });
   await tx.begin();
   facade = { request: () => tx.request(), begin: async () => {}, commit: async () => {}, rollback: async () => {} };
-  globalThis.projectCostTestDb = {
-    getPool: async () => facade,
-    sql: { ...sql, Transaction: class { constructor() { return facade; } } },
-  };
-  libraries ??= {
-    costs: await import("./project-costs.ts"),
-    projects: await import("./projects.ts"),
-    bills: await import("./bills.ts"),
-  };
   try {
     const result = await tx.request().query(`
       INSERT INTO dbo.Estimates (EstimateName) VALUES (N'Project cost integration fixture');
@@ -59,9 +61,31 @@ async function fixture(run) {
       VALUES ('COSTTEST01', @projectId, 'TEST01', '2026-10-05', '600.00');
       INSERT INTO dbo.Invoices (ProjectID, [Invoice No], [Invoice Date], [Invoice Due Date], [Invoice Amount])
       VALUES (@projectId, 'COSTTEST', '2026-10-05', '2026-11-05', '900.00');
-      SELECT @projectId AS projectId, @lineId AS lineId;
+      SELECT @projectId AS projectId, @lineId AS lineId, p.OrganizationID AS organizationId
+      FROM dbo.Projects p WHERE p.ProjectID = @projectId;
     `);
-    await run({ tx, ...result.recordset[0], ...libraries });
+    const { organizationId } = result.recordset[0];
+    const scopedLibraries = {
+      costs: {
+        ...libraries.costs,
+        getAllocationBills: () => libraries.costs.getAllocationBills(organizationId),
+        getProjectBillCosts: () => libraries.costs.getProjectBillCosts({ organizationId }),
+        saveProjectBillCost: (input, costId = null) => libraries.costs.saveProjectBillCost(input, costId, organizationId),
+        saveProjectBillCostsBatch: (inputs) => libraries.costs.saveProjectBillCostsBatch(inputs, organizationId),
+        removeProjectBillCost: (projectId, costId) => libraries.costs.removeProjectBillCost(projectId, costId, organizationId),
+      },
+      projects: {
+        ...libraries.projects,
+        getProjectFinancialSummary: () => libraries.projects.getProjectFinancialSummary({ organizationId }),
+        createProject: (name) => libraries.projects.createProject(name, organizationId),
+        updateProjectStatus: (projectId, status) => libraries.projects.updateProjectStatus(projectId, status, organizationId),
+      },
+      bills: {
+        ...libraries.bills,
+        setBillSplitMode: (id, isSplit) => libraries.bills.setBillSplitMode(id, isSplit, organizationId),
+      },
+    };
+    await run({ tx, ...result.recordset[0], ...scopedLibraries });
   } finally {
     if (!rolledBack) await tx.rollback();
     await pool.close();
@@ -100,6 +124,48 @@ test("phased actuals reconcile bills, preserve revenue, and reallocate without d
   assert.equal((await projects.getProjectFinancialSummary()).find((project) => project.projectId === projectId).costs, 600);
   const halfCent = await costs.saveProjectBillCost(input(projectId, lineId, { quantity: 1, unitCost: 1.005, freightAmount: 0, taxAmount: 0 }));
   assert.equal((await costs.getProjectBillCosts()).find((cost) => cost.costId === halfCent).amount, 1.01);
+}));
+
+test("quick-entry saves a bill's rows atomically and rejects invalid or over-balance batches", { skip: !enabled }, async () => fixture(async ({ costs, projectId, lineId }) => {
+  const first = input(projectId, lineId);
+  const second = input(projectId, null, {
+    description: "Fasteners",
+    quantity: 1,
+    unitName: "BOX",
+    unitCost: 20,
+    freightAmount: 0,
+    taxAmount: 0,
+  });
+  assert.equal(await costs.saveProjectBillCostsBatch([first, second], 1), 2);
+  let rows = (await costs.getProjectBillCosts()).filter((cost) => cost.projectId === projectId);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.reduce((sum, row) => sum + row.amount, 0), 302.13);
+
+  await assert.rejects(() => costs.saveProjectBillCostsBatch([
+    input(projectId, lineId, { description: "Valid row", quantity: 1, unitCost: 10, freightAmount: 0, taxAmount: 0 }),
+    input(projectId, lineId, { description: "Over balance", quantity: 100, unitCost: 10, freightAmount: 0, taxAmount: 0 }),
+  ], 1), /exceed the bill total/);
+  await assert.rejects(() => costs.saveProjectBillCostsBatch([
+    input(projectId, lineId, { description: "Valid row", quantity: 1, unitCost: 10, freightAmount: 0, taxAmount: 0 }),
+    input(projectId, 2_147_483_647, { description: "Invalid destination", quantity: 1, unitCost: 10, freightAmount: 0, taxAmount: 0 }),
+  ], 1), /accepted estimate/);
+  rows = (await costs.getProjectBillCosts()).filter((cost) => cost.projectId === projectId);
+  assert.equal(rows.length, 2);
+}));
+
+test("quick-entry can attach an unassigned bill and allocate a split bill", { skip: !enabled }, async () => fixture(async ({ tx, costs, bills, projectId, lineId }) => {
+  await tx.request().query("UPDATE dbo.Bills SET ProjectID = NULL WHERE id = 'COSTTEST01'");
+  const first = input(projectId, lineId, { quantity: 1, unitCost: 10, freightAmount: 0, taxAmount: 0 });
+  const second = input(projectId, null, { description: "Additional parts", quantity: 1, unitCost: 20, freightAmount: 0, taxAmount: 0 });
+  await costs.saveProjectBillCostsBatch([first, second], 1);
+  assert.equal((await costs.getAllocationBills()).find((bill) => bill.billId === "COSTTEST01").projectId, projectId);
+
+  await bills.setBillSplitMode("COSTTEST01", true);
+  const splitRows = [
+    input(projectId, lineId, { description: "Shared part A", quantity: 1, unitCost: 5, freightAmount: 0, taxAmount: 0 }),
+    input(projectId, null, { description: "Shared part B", quantity: 1, unitCost: 5, freightAmount: 0, taxAmount: 0 }),
+  ];
+  assert.equal(await costs.saveProjectBillCostsBatch(splitRows, 1), 2);
 }));
 
 test("bill total cannot be reduced below allocated actual costs", { skip: !enabled }, async () => fixture(async ({ tx, costs, projectId, lineId }) => {

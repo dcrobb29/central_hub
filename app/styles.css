@@ -364,8 +364,8 @@
 .listViewControls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .listStatusToggle { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--ui-color-border); border-radius: 4px; }
 .listStatusToggle button, .listFilterButton { display: inline-flex; align-items: center; gap: 4px; padding: 6px 8px; border: 0; border-radius: 3px; background: transparent; color: var(--ui-color-text); font-size: 12px; cursor: pointer; }
-.listStatusToggle button[aria-pressed="true"] { background: var(--ui-color-surface-alt); color: var(--ui-color-primary); font-weight: 600; }
-.listStatusToggle button:hover, .listFilterButton:hover { background: var(--ui-color-surface-alt); }
+.listStatusToggle button[aria-pressed="true"] { background: var(--ui-color-selected); color: var(--ui-color-primary); box-shadow: inset 0 0 0 1px var(--ui-color-primary); font-weight: 600; }
+.listStatusToggle button:not([aria-pressed="true"]):hover, .listFilterButton:hover { background: var(--ui-color-surface-alt); }
 .listStatusToggle button:focus-visible, .listFilterButton:focus-visible { outline: 2px solid var(--ui-color-border); outline-offset: 2px; }
 .listStatusToggle span { font-size: 11px; }
 .listFilterButton { border: 1px solid var(--ui-color-border); }
@@ -844,6 +844,16 @@ summary.projectEstimateSummary::before { content: ""; width: 7px; height: 7px; f
 .projectActualCostContent { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ui-color-border); }
 .projectCostLine > .projectActualCostContent { margin: 0; padding: 10px 12px 12px 40px; background: var(--ui-color-surface); }
 .projectActualCostToolbar { font-size: 12px; }
+.projectCostQuickModal { width: min(1440px, 100%); }
+.projectCostQuickTableWrapper { max-width: 100%; overflow: auto; border: 1px solid var(--ui-color-border); border-radius: 3px; }
+.projectCostQuickTable { min-width: 1180px; }
+.projectCostQuickTable th, .projectCostQuickTable td { vertical-align: top; font-size: 11px; }
+.projectCostQuickTable input, .projectCostQuickTable select { min-width: 100px; max-width: 180px; }
+.projectCostQuickTable td:nth-child(1) select { min-width: 180px; }
+.projectCostQuickTable td:nth-child(2) input { min-width: 200px; }
+.projectCostQuickTable tfoot { position: sticky; bottom: 0; background: var(--ui-color-surface-alt); }
+.projectCostQuickActions { align-items: center; }
+.projectCostQuickActions > span { margin-right: auto; color: var(--ui-color-muted); font-size: 12px; }
 .projectCostLine .projectScopeTableWrapper, .projectCostScope > .projectScopeTableWrapper { margin: 12px 0 0; }
 .projectCostLine caption { text-align: left; padding: 8px 0; font-size: 11px; color: var(--ui-color-muted); }
 .projectOverBudget { color: var(--ui-color-danger); }

@@ -197,12 +197,12 @@ export default function ScopeTemplateManager({
         freely editable estimate lines with no ongoing link back to this template.
       </>} actions={<>
         <label className="invoiceSearchLabel">
-          Search templates
+          {/* Search templates */}
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search every column"
+            placeholder="Search Scope Templates"
             className="invoiceSearchInput"
           />
         </label>

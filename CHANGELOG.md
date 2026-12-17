@@ -74,6 +74,22 @@ The production build and targeted lint/type-check passed. The user confirmed
 the local recurrence and invoice checks and reported the remaining main local
 checks were complete.
 
+### Project cost quick entry
+
+- Add an optional multi-row workflow for allocating one supplier bill across
+  project estimate lines or out-of-scope costs. The bill is selected once, its
+  date pre-fills the shared cost date, and added rows carry forward the previous
+  destination and unit.
+- Show per-row totals, the batch total, and remaining bill balance. Save up to
+  50 rows in one transaction, preserving bill ownership, split-bill, estimate
+  destination, and balance protections. Keep the existing single-row form.
+- Verify successful multi-row saves, all-or-nothing rejection for invalid and
+  over-balance batches, and support for unassigned and split bills.
+
+**Verification:** All 14 project-cost SQL integration tests passed; the targeted
+lint, TypeScript check, and production build passed. Interactive browser
+acceptance of the new entry table remains pending.
+
 ### Session and table housekeeping
 
 - Avoid synchronous state updates in the initial account-session and table

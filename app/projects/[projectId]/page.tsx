@@ -151,7 +151,8 @@ export default async function ProjectPage({ params, searchParams }: {
     <div className="projectHub">
       <nav className="projectHubBreadcrumb" aria-label="Breadcrumb"><Link href="/projects">Projects &amp; recurring jobs</Link><span> / {project.projectName}</span></nav>
       <header className="projectHubHeader">
-        <div><p className="salesEyebrow">{session.organization.organizationName} / PROJECT WORKSPACE</p><h1>{project.projectName}</h1></div>
+        {/* <div><p className="salesEyebrow">{session.organization.organizationName} / PROJECT WORKSPACE</p> */}
+        <div><h1>{project.projectName}</h1></div>
         {canWriteProject ? <ProjectStatusSelector projectId={projectId} projectName={project.projectName} status={project.projectStatus} /> : <strong>{project.projectStatus}</strong>}
       </header>
       <nav className="projectHubTabs" aria-label="Project sections">{tabs.map(([key, label]) =>

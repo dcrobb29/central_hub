@@ -1214,6 +1214,17 @@ required; a company is not. Search covers contact and address fields. Archiving
 hides a customer from new assignments while retaining project/invoice links;
 use **Show archived** to edit or restore archived customers.
 
+Use **Import file** to stage a customer list from CSV, XLSX, or a searchable PDF
+customer table. Select a worksheet or header row, map source columns to customer
+fields, review the paginated rows, and edit incorrect values before confirming.
+Invalid rows and likely duplicates are excluded; imports create new customers
+only and never update an existing record. Files are limited to 10 MB and 1,000
+data rows; PDF customer tables are limited to 100 pages and must contain
+selectable text and recognizable headers. Scanned PDFs require OCR, which is not
+supported yet. This customer importer does not parse invoice PDFs. The importer
+accepts the first row as the default header and also includes a downloadable CSV
+template.
+
 Expanded project cards have a **Billing customer** selector. Completed projects
 remain read-only and must be reopened before changing that association.
 In Finance invoice create/edit forms, selecting a saved customer copies the

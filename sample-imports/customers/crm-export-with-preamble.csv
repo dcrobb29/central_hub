@@ -1,0 +1,4 @@
+Customer contact export - example training data,,,,,,,,,,,,,
+Contact First Name,Contact Last Name,Business Name,Primary Email,Mobile Phone,Bill To Address 1,Bill To Address 2,Bill To City,Bill To State,Bill To Postal Code,Ship To Address 1,Ship To Address 2,Ship To City,Ship To State,Ship To Postal Code,CRM Record ID,Account Owner
+Peyton,Shaw,Canyon Creek Grading,peyton.shaw@canyoncreek.example,303-555-0166,555 Mesa Drive,Office 6,Lakewood,CO,80226,560 Mesa Drive,,Lakewood,CO,80226,CRM-4107,Training User
+Jamie,Fox,Redstone Waterworks,jamie.fox@redstonewater.example,720-555-0173,100 River Bend,,Littleton,CO,80120,100 River Bend,,Littleton,CO,80120,CRM-4108,Training User

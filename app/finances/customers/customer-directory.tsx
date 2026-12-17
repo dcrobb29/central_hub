@@ -4,8 +4,9 @@ import { similarCustomer } from "@/app/lib/input-warnings";
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import Modal from "@/app/components/modal";
+import CustomerImportDialog from "./customer-import-dialog";
 import { FinanceHeading, FinanceRecord, FinanceFacts } from "../finance-collection";
 import recordStyles from "@/app/components/record-workspace.module.css";
 import styles from "../finance-workspace.module.css";
@@ -22,6 +23,8 @@ export default function CustomerDirectory({ customers, canWrite = false }: { cus
   const [editingId, setEditingId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [view, setView] = useState("cards");
   const selectedCustomer = customers.find((customer) => customer.customerId === selectedId);
@@ -94,7 +97,11 @@ export default function CustomerDirectory({ customers, canWrite = false }: { cus
         <p>Your customer directory. Open a customer for contact information, addresses, editing, and archive tools.</p>
         <p>Customer changes apply to future selections, not existing invoice details. Archive customers to hide them from new assignments without deleting history.</p>
       </>}
-        action={canWrite ? <button type="button" className="financeImportButton" onClick={() => open()} disabled={busy}><Plus size={15} aria-hidden="true" />Add customer</button> : undefined} />
+        action={canWrite ? <div className="customerDirectoryActions">
+          <button type="button" className="financeImportCancel" onClick={() => setImportOpen(true)} disabled={busy}><Upload size={15} aria-hidden="true" />Import file</button>
+          <button type="button" className="financeImportButton" onClick={() => open()} disabled={busy}><Plus size={15} aria-hidden="true" />Add customer</button>
+        </div> : undefined} />
+      {importMessage && <p className="financeImportSuccess" role="status">{importMessage}</p>}
       <div className={styles.toolbar}>
         <div className="listStatusToggle" role="group" aria-label="Customers display">
           <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")}>Overview</button>
@@ -139,6 +146,12 @@ export default function CustomerDirectory({ customers, canWrite = false }: { cus
       </div>}
       </>}
       {error && !draft && <p className="financeImportError" role="alert">{error}</p>}
+      {canWrite && importOpen && <CustomerImportDialog customers={customers} onClose={() => setImportOpen(false)}
+        onImported={(count) => {
+          setImportOpen(false);
+          setImportMessage(`Imported ${count} customer${count === 1 ? "" : "s"}.`);
+          router.refresh();
+        }} />}
       {canWrite && draft && <Modal titleId="customerFormTitle" title={editingId === null ? "Add customer" : "Edit customer"} eyebrow="CUSTOMERS" onClose={close} closeDisabled={busy}>
         <form onSubmit={save}>
           {duplicates.length > 0 && <p className="financeImportHint" role="status">

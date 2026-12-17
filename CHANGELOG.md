@@ -23,6 +23,37 @@
   migration results separately; do not treat automated tests as live deployment
   verification.
 
+## Unreleased
+
+### Next.js security patch
+
+- Upgrade Next.js and `eslint-config-next` from 16.3.6 to 16.5.3 to address the
+  critical image-optimization and cache-components advisories identified by
+  `npm audit`.
+- No database migration or image-optimizer edge block was added. The Azure
+  workflow builds with Node 24; the deployed Azure runtime version still needs
+  confirmation.
+
+**Verification:** Full lint, TypeScript checking, production build, and the
+customer-import, image-cache, and attachment-policy tests passed. The
+production-only audit now reports zero critical advisories; the full audit still
+reports one critical advisory in the dev-only `cross-spawn` dependency.
+
+### Searchable PDF customer import
+
+- Accept searchable PDF customer tables in the existing create-only customer
+  import workflow. Extract text locally, detect recognizable table headers,
+  merge repeated headers across pages, and reuse the existing preview, mapping,
+  correction, duplicate review, and transactional import path.
+- Keep the existing 10 MB limit and cap PDF files at 100 pages and 1,000 data
+  rows. Image-only/scanned PDFs report that OCR is required; OCR and invoice PDF
+  parsing remain out of scope.
+
+**Verification:** Five customer importer tests passed, including a searchable
+PDF fixture, multi-page table extraction, and the image-only PDF error. Targeted
+ESLint, TypeScript checks, and the production build passed. Interactive browser
+acceptance remains pending.
+
 ## 0.2.2 - Prepared 2026-12-16
 
 **Status:** Local checks and the Azure test database migrations are confirmed.
@@ -89,6 +120,23 @@ checks were complete.
 **Verification:** All 14 project-cost SQL integration tests passed; the targeted
 lint, TypeScript check, and production build passed. Interactive browser
 acceptance of the new entry table remains pending.
+
+### Customer file migration (initial phase)
+
+- Import customer records from CSV or XLSX, including multi-sheet workbooks.
+  Choose the worksheet and header row, map columns to customer fields, preview
+  and edit rows, and confirm only after required-field validation.
+- Keep the operation create-only. Existing and within-file duplicates are
+  flagged and excluded; import writes are transactional and do not update
+  existing customer records.
+- Limit uploads to 10 MB, 1,000 data rows per worksheet, 50 columns, and 10
+  worksheets. No external OCR service or database migration is required.
+- Project, estimate, bill, and invoice migration and PDF parsing are not included
+  in this initial phase.
+
+**Verification:** CSV/XLSX parsing and mapping tests passed; the SQL import
+integration test, targeted lint, TypeScript check, and production build passed.
+Interactive browser acceptance remains pending.
 
 ### Session and table housekeeping
 

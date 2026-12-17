@@ -1,0 +1,4 @@
+Display Name,First Name,Last Name,Company Name,Email Address,Phone Number,Bill to Address 1,Bill to Address 2,Bill to City,Bill to State,Bill to ZIP,Ship to Address 1,Ship to Address 2,Ship to City,Ship to State,Ship to ZIP,Customer Type,Terms
+Summit Earthworks - Dana Brooks,Dana,Brooks,Summit Earthworks,dana.brooks@summit-earthworks.example,303-555-0121,4000 Ridge Road,Shop 2,Arvada,CO,80002,4020 Ridge Road,,Arvada,CO,80002,Commercial,Net 30
+Evergreen Site Services - Alex Chen,Alex,Chen,Evergreen Site Services,alex.chen@evergreen-site.example,303-555-0132,918 Spruce Avenue,,Golden,CO,80401,1120 Spruce Avenue,Gate C,Golden,CO,80401,Commercial,Net 15
+Sam Taylor,Sam,Taylor,,sam.taylor@samplemail.example,970-555-0190,23 Aspen Court,,Fort Collins,CO,80521,23 Aspen Court,,Fort Collins,CO,80521,Residential,Due on receipt

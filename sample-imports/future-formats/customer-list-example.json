@@ -1,0 +1,30 @@
+{
+  "exportedBy": "Fictional Office Manager",
+  "exportVersion": "1.0",
+  "customers": [
+    {
+      "contact": {
+        "firstName": "Ari",
+        "lastName": "Monroe",
+        "company": "Copper Pine Excavation",
+        "email": "ari.monroe@copperpine.example",
+        "phone": "303-555-0191"
+      },
+      "billingAddress": {
+        "line1": "8800 Fox Hollow Road",
+        "line2": "",
+        "city": "Aurora",
+        "region": "CO",
+        "postalCode": "80012"
+      },
+      "shippingAddress": {
+        "line1": "8900 Fox Hollow Road",
+        "line2": "Yard",
+        "city": "Aurora",
+        "region": "CO",
+        "postalCode": "80012"
+      },
+      "sourceCustomerId": "OFFICE-EXAMPLE-001"
+    }
+  ]
+}

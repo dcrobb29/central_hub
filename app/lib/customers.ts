@@ -4,8 +4,20 @@ import {
   type Customer, type CustomerDetails,
 } from "@/app/lib/customer-fields";
 import { ProjectAccessError } from "@/app/lib/project-access-error";
+import { rollbackIfActive } from "@/app/lib/sql-transactions";
 
 export class CustomerError extends Error {}
+
+export type CustomerImportRow = { sourceRow: number; customer: CustomerDetails };
+export type CustomerImportDuplicate = { sourceRow: number; customerId: number | null; displayName: string };
+
+export class CustomerImportDuplicateError extends CustomerError {
+  readonly duplicates: CustomerImportDuplicate[];
+  constructor(duplicates: CustomerImportDuplicate[]) {
+    super("Some imported customers match existing records or other rows in the file.");
+    this.duplicates = duplicates;
+  }
+}
 
 export type CustomerSearchResult = {
   customerId: number;
@@ -177,6 +189,97 @@ export async function saveCustomer(input: CustomerDetails, customerId: number | 
   `);
   if (!result.recordset[0]) throw new CustomerError("Customer not found");
   return result.recordset[0].customerId;
+}
+
+export async function importNewCustomers(rows: CustomerImportRow[], organizationId: number): Promise<number> {
+  if (rows.length === 0 || rows.length > 1000) throw new CustomerError("Import between 1 and 1,000 customer rows at a time.");
+  const fileNames = new Map<string, number>();
+  const fileEmails = new Map<string, number>();
+  const fileDuplicates: CustomerImportDuplicate[] = [];
+  for (const row of rows) {
+    const name = customerEstimateName(row.customer).trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    const email = row.customer.email?.trim().toLocaleLowerCase();
+    const priorRow = (name && fileNames.get(name)) || (email && fileEmails.get(email));
+    if (priorRow) {
+      fileDuplicates.push({ sourceRow: row.sourceRow, customerId: null, displayName: `Row ${priorRow} in this file` });
+    } else {
+      if (name) fileNames.set(name, row.sourceRow);
+      if (email) fileEmails.set(email, row.sourceRow);
+    }
+  }
+  if (fileDuplicates.length) throw new CustomerImportDuplicateError(fileDuplicates);
+
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  try {
+    const serialized = JSON.stringify(rows);
+    const duplicates = await transaction.request()
+      .input("organizationId", sql.Int, organizationId)
+      .input("rows", sql.NVarChar(sql.MAX), serialized)
+      .query<CustomerImportDuplicate>(`
+        WITH incoming AS (
+          SELECT sourceRow,
+            LOWER(COALESCE(NULLIF(LTRIM(RTRIM(companyName)), N''), LTRIM(RTRIM(CONCAT(firstName, N' ', lastName))))) AS displayName,
+            NULLIF(LOWER(LTRIM(RTRIM(email))), N'') AS email
+          FROM OPENJSON(@rows) WITH (
+            sourceRow int '$.sourceRow',
+            firstName nvarchar(100) '$.customer.firstName',
+            lastName nvarchar(100) '$.customer.lastName',
+            companyName nvarchar(150) '$.customer.companyName',
+            email nvarchar(254) '$.customer.email'
+          )
+        )
+        SELECT DISTINCT incoming.sourceRow, customer.CustomerID AS customerId,
+          COALESCE(NULLIF(LTRIM(RTRIM(customer.CompanyName)), N''), LTRIM(RTRIM(CONCAT(customer.FirstName, N' ', customer.LastName)))) AS displayName
+        FROM incoming
+        JOIN dbo.Customers customer WITH (UPDLOCK, HOLDLOCK)
+          ON customer.OrganizationID = @organizationId
+          AND (
+            LOWER(COALESCE(NULLIF(LTRIM(RTRIM(customer.CompanyName)), N''), LTRIM(RTRIM(CONCAT(customer.FirstName, N' ', customer.LastName))))) = incoming.displayName
+            OR (incoming.email IS NOT NULL AND LOWER(LTRIM(RTRIM(customer.Email))) = incoming.email)
+          )
+      `);
+    if (duplicates.recordset.length) throw new CustomerImportDuplicateError(duplicates.recordset);
+
+    const inserted = await transaction.request()
+      .input("organizationId", sql.Int, organizationId)
+      .input("rows", sql.NVarChar(sql.MAX), serialized)
+      .query(`
+        INSERT INTO dbo.Customers (
+          FirstName, LastName, CompanyName, Email, Phone, OrganizationID,
+          BillingAddressLine1, BillingAddressLine2, BillingAddressCity, BillingAddressState, BillingAddressZip,
+          ShippingAddressLine1, ShippingAddressLine2, ShippingAddressCity, ShippingAddressState, ShippingAddressZip
+        )
+        SELECT customer.firstName, customer.lastName, customer.companyName, customer.email, customer.phone, @organizationId,
+          customer.billingAddressLine1, customer.billingAddressLine2, customer.billingAddressCity, customer.billingAddressState, customer.billingAddressZip,
+          customer.shippingAddressLine1, customer.shippingAddressLine2, customer.shippingAddressCity, customer.shippingAddressState, customer.shippingAddressZip
+        FROM OPENJSON(@rows) WITH (
+          firstName nvarchar(100) '$.customer.firstName',
+          lastName nvarchar(100) '$.customer.lastName',
+          companyName nvarchar(150) '$.customer.companyName',
+          email nvarchar(254) '$.customer.email',
+          phone nvarchar(50) '$.customer.phone',
+          billingAddressLine1 nvarchar(200) '$.customer.billingAddressLine1',
+          billingAddressLine2 nvarchar(200) '$.customer.billingAddressLine2',
+          billingAddressCity nvarchar(100) '$.customer.billingAddressCity',
+          billingAddressState nvarchar(100) '$.customer.billingAddressState',
+          billingAddressZip nvarchar(20) '$.customer.billingAddressZip',
+          shippingAddressLine1 nvarchar(200) '$.customer.shippingAddressLine1',
+          shippingAddressLine2 nvarchar(200) '$.customer.shippingAddressLine2',
+          shippingAddressCity nvarchar(100) '$.customer.shippingAddressCity',
+          shippingAddressState nvarchar(100) '$.customer.shippingAddressState',
+          shippingAddressZip nvarchar(20) '$.customer.shippingAddressZip'
+        ) customer;
+      `);
+    const count = inserted.rowsAffected[0];
+    if (count !== rows.length) throw new CustomerError("Unable to import every customer row.");
+    await transaction.commit();
+    return count;
+  } catch (error) {
+    await rollbackIfActive(transaction);
+    throw error;
+  }
 }
 
 export async function setCustomerActive(customerId: number, isActive: boolean, organizationId: number): Promise<void> {

@@ -25,6 +25,21 @@
 
 ## Unreleased
 
+### Dependency vulnerability remediation
+
+- Update compatible direct and transitive dependencies to patched versions,
+  including Azure identity/MSAL, cross-spawn, DOMPurify, fast-xml-parser,
+  Nodemailer, source-map-js, tedious, Zod, and ESLint tooling.
+- Keep ExcelJS at 4.4.0 while overriding its vulnerable transitive `glob`,
+  `unzipper`, and `uuid` dependencies instead of applying npm's breaking
+  ExcelJS downgrade recommendation.
+- Externalize ExcelJS from the Next.js server bundle because patched unzipper
+  contains an optional S3 module reference that Turbopack cannot resolve.
+
+**Verification:** Full and production-only `npm audit` report zero
+vulnerabilities. Import/spreadsheet tests, ESLint, TypeScript, and production
+build pass.
+
 ### Next.js security patch
 
 - Upgrade Next.js and `eslint-config-next` from 16.3.6 to 16.5.3 to address the
@@ -36,8 +51,9 @@
 
 **Verification:** Full lint, TypeScript checking, production build, and the
 customer-import, image-cache, and attachment-policy tests passed. The
-production-only audit now reports zero critical advisories; the full audit still
-reports one critical advisory in the dev-only `cross-spawn` dependency.
+production-only audit initially reported zero critical advisories, while the
+full audit reported one critical advisory in the dev-only `cross-spawn`
+dependency; the subsequent remediation is recorded above.
 
 ### Searchable PDF customer import
 

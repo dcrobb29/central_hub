@@ -10,6 +10,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ["exceljs"],
   images: {
     // Azure run-from-package mounts the deployment directory read-only.
     maximumDiskCacheSize: 0,
